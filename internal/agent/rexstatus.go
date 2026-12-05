@@ -10,7 +10,7 @@ import (
 
 // claudeRexStatusFloor is the oldest Claude Code proven to emit OSC 7501: 2.1.319 never calls
 // programStatus.show and reports nothing under Rex, while 2.1.329 does.
-const claudeRexStatusFloor = "2.1.329"
+var claudeRexStatusFloor = [3]int{2, 1, 329}
 
 // CheckRexStatusSupport returns an error when the agent binary at bin is too old to report
 // its status to Rex natively (OSC 7501, read by Rex as the block's program_status).
@@ -31,13 +31,9 @@ func checkRexStatusSupport(a Agent, bin string, run func(bin string) ([]byte, er
 	if err != nil {
 		return fmt.Errorf("check claude version for Rex status: parse %q from %s --version: %w", out, bin, err)
 	}
-	floor, err := parseVersion(claudeRexStatusFloor)
-	if err != nil {
-		return fmt.Errorf("parse claude Rex status floor: %w", err)
-	}
-	if slices.Compare(installed[:], floor[:]) < 0 {
-		return fmt.Errorf("claude %d.%d.%d at %s is older than %s, the first version that reports agent status to Rex (OSC 7501); run \"claude update\" and retry",
-			installed[0], installed[1], installed[2], bin, claudeRexStatusFloor)
+	if slices.Compare(installed[:], claudeRexStatusFloor[:]) < 0 {
+		return fmt.Errorf("claude %d.%d.%d at %s is older than %d.%d.%d, the first version that reports agent status to Rex (OSC 7501); run \"claude update\" and retry",
+			installed[0], installed[1], installed[2], bin, claudeRexStatusFloor[0], claudeRexStatusFloor[1], claudeRexStatusFloor[2])
 	}
 	return nil
 }
