@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/patrol"
 	"github.com/ronaknnathani/relay/internal/program"
 )
@@ -48,7 +48,7 @@ func TestProgramPatrolStartCreatesPlainHerdrTabAndAdoptsRunning(t *testing.T) {
 	p := createPatrolProgram(t, "adaptive", program.StateActive)
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "workspace-1")
-	client := &fakeHerdrClient{tab: herdr.Tab{ID: "tab-1", RootPaneID: "pane-1"}}
+	client := &fakeHerdrClient{tab: mux.Tab{ID: "tab-1", RootPaneID: "pane-1"}}
 	installPatrolFakes(t, client)
 	runningCalls := 0
 	patrolIsRunning = func(string) (bool, error) {
@@ -108,28 +108,28 @@ func TestProgramPatrolStartReusesTabAfterFailedStart(t *testing.T) {
 			p := createPatrolProgram(t, "retry", program.StateActive)
 			t.Setenv("HERDR_ENV", "1")
 			t.Setenv("HERDR_WORKSPACE_ID", "workspace-1")
-			client := &fakeHerdrClient{tab: herdr.Tab{ID: "tab-1", RootPaneID: "pane-1"}}
+			client := &fakeHerdrClient{tab: mux.Tab{ID: "tab-1", RootPaneID: "pane-1"}}
 			installPatrolFakes(t, client)
-			client.tabsHook = func(workspace string) ([]herdr.TabInfo, error) {
+			client.tabsHook = func(workspace string) ([]mux.TabInfo, error) {
 				if workspace != "workspace-1" {
 					t.Fatalf("listed tabs in workspace %q", workspace)
 				}
-				tabs := []herdr.TabInfo{
+				tabs := []mux.TabInfo{
 					{ID: "foreign-tab", WorkspaceID: "workspace-2", Label: "relay-patrol:" + p.Slug},
 					{ID: "other-program", WorkspaceID: workspace, Label: "relay-patrol:" + p.Slug + "-other"},
 				}
 				if len(client.created) == 0 {
 					return tabs, nil
 				}
-				return append(tabs, herdr.TabInfo{
+				return append(tabs, mux.TabInfo{
 					ID: "tab-1", WorkspaceID: workspace, Label: "relay-patrol:" + p.Slug, PaneCount: 1,
 				}), nil
 			}
-			client.panesHook = func(workspace string) ([]herdr.Pane, error) {
+			client.panesHook = func(workspace string) ([]mux.Pane, error) {
 				if workspace != "workspace-1" {
 					t.Fatalf("listed panes in workspace %q", workspace)
 				}
-				return []herdr.Pane{
+				return []mux.Pane{
 					{ID: "other-pane", TabID: "other-program", WorkspaceID: workspace},
 					{ID: "pane-1", TabID: "tab-1", WorkspaceID: workspace},
 				}, nil
@@ -175,7 +175,7 @@ func TestProgramPatrolStartFailsWithoutCreatingTabWhenReuseCannotBeResolved(t *t
 		name     string
 		tabsErr  error
 		panesErr error
-		panes    []herdr.Pane
+		panes    []mux.Pane
 		want     string
 	}{
 		{name: "tab inventory", tabsErr: inventoryErr, want: `find patrol tab "relay-patrol:retry" in workspace "workspace-1"`},
@@ -183,7 +183,7 @@ func TestProgramPatrolStartFailsWithoutCreatingTabWhenReuseCannotBeResolved(t *t
 		{name: "missing pane", want: `patrol tab "tab-1" has 0 panes`},
 		{
 			name: "multiple panes",
-			panes: []herdr.Pane{
+			panes: []mux.Pane{
 				{ID: "pane-1", TabID: "tab-1", WorkspaceID: "workspace-1"},
 				{ID: "pane-2", TabID: "tab-1", WorkspaceID: "workspace-1"},
 			},
@@ -196,7 +196,7 @@ func TestProgramPatrolStartFailsWithoutCreatingTabWhenReuseCannotBeResolved(t *t
 			t.Setenv("HERDR_ENV", "1")
 			t.Setenv("HERDR_WORKSPACE_ID", "workspace-1")
 			client := &fakeHerdrClient{
-				tabs:    []herdr.TabInfo{{ID: "tab-1", WorkspaceID: "workspace-1", Label: "relay-patrol:" + p.Slug}},
+				tabs:    []mux.TabInfo{{ID: "tab-1", WorkspaceID: "workspace-1", Label: "relay-patrol:" + p.Slug}},
 				tabsErr: test.tabsErr, panesErr: test.panesErr, panes: test.panes,
 			}
 			installPatrolFakes(t, client)
@@ -265,8 +265,8 @@ func installPatrolFakes(t *testing.T, client *fakeHerdrClient) {
 	previousRun := patrolRunLoop
 	previousNow := patrolNow
 	previousSleep := patrolSleep
-	newHerdrClient = func() herdrRuntimeClient { return client }
-	newPatrolHerdrClient = func(context.Context) herdrRuntimeClient { return client }
+	newHerdrClient = func() mux.Client { return client }
+	newPatrolHerdrClient = func(context.Context) mux.Client { return client }
 	herdrAvailable = func() bool { return true }
 	now := time.Unix(100, 0)
 	patrolNow = func() time.Time { return now }
@@ -733,7 +733,7 @@ func TestProgramPatrolStartTimeoutReportsTheLastStateReadFailure(t *testing.T) {
 	p := createPatrolProgram(t, "corrupt-state", program.StateActive)
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "workspace-1")
-	client := &fakeHerdrClient{tab: herdr.Tab{ID: "tab-7", RootPaneID: "pane-7"}}
+	client := &fakeHerdrClient{tab: mux.Tab{ID: "tab-7", RootPaneID: "pane-7"}}
 	installPatrolFakes(t, client)
 	runningCalls := 0
 	patrolIsRunning = func(string) (bool, error) {
@@ -770,7 +770,7 @@ func TestProgramPatrolStartToleratesAMissingStateFileWhileStarting(t *testing.T)
 	p := createPatrolProgram(t, "slow-start", program.StateActive)
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "workspace-1")
-	client := &fakeHerdrClient{tab: herdr.Tab{ID: "tab-8", RootPaneID: "pane-8"}}
+	client := &fakeHerdrClient{tab: mux.Tab{ID: "tab-8", RootPaneID: "pane-8"}}
 	installPatrolFakes(t, client)
 	runningCalls := 0
 	patrolIsRunning = func(string) (bool, error) {
@@ -808,7 +808,7 @@ func TestProgramPatrolStartTimeoutStaysCleanWithoutAReadFailure(t *testing.T) {
 	p := createPatrolProgram(t, "never-running", program.StateActive)
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "workspace-1")
-	client := &fakeHerdrClient{tab: herdr.Tab{ID: "tab-9", RootPaneID: "pane-9"}}
+	client := &fakeHerdrClient{tab: mux.Tab{ID: "tab-9", RootPaneID: "pane-9"}}
 	installPatrolFakes(t, client)
 	runningCalls := 0
 	patrolIsRunning = func(string) (bool, error) {

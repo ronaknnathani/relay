@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ronaknnathani/relay/internal/mux"
 )
 
 func TestClientWorkspacesParsesJSON(t *testing.T) {
@@ -59,9 +61,9 @@ func TestClientTabsAndPanesParseWorkspaceJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Tabs: %v", err)
 	}
-	wantTabs := []TabInfo{{
+	wantTabs := []mux.TabInfo{{
 		ID: "w1:t2", WorkspaceID: "w1", Label: "relay-pr-watch:demo",
-		PaneCount: 1, Status: StatusUnknown,
+		PaneCount: 1, Status: mux.StatusUnknown,
 	}}
 	if !reflect.DeepEqual(tabs, wantTabs) {
 		t.Fatalf("Tabs = %#v, want %#v", tabs, wantTabs)
@@ -71,8 +73,8 @@ func TestClientTabsAndPanesParseWorkspaceJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Panes: %v", err)
 	}
-	wantPanes := []Pane{{
-		ID: "w1:p2", TabID: "w1:t2", WorkspaceID: "w1", Status: StatusUnknown,
+	wantPanes := []mux.Pane{{
+		ID: "w1:p2", TabID: "w1:t2", WorkspaceID: "w1", Status: mux.StatusUnknown,
 		TerminalID: "term-2", CWD: "/repo/demo", ForegroundCWD: "/repo/demo",
 	}}
 	if !reflect.DeepEqual(panes, wantPanes) {
@@ -143,7 +145,7 @@ func TestClientCommandsParseJSONAndPassExactArguments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateTab: %v", err)
 	}
-	if want := (Tab{
+	if want := (mux.Tab{
 		ID: "w1:t2", RootPaneID: "w1:p2", WorkspaceID: "w1", TerminalID: "term-2",
 	}); tab != want {
 		t.Fatalf("CreateTab = %#v, want %#v", tab, want)
@@ -152,8 +154,8 @@ func TestClientCommandsParseJSONAndPassExactArguments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Agents: %v", err)
 	}
-	wantAgents := []Agent{{
-		Status:          StatusWorking,
+	wantAgents := []mux.Agent{{
+		Status:          mux.StatusWorking,
 		PaneID:          "w1:p2",
 		TabID:           "w1:t2",
 		WorkspaceID:     "w1",
@@ -321,7 +323,7 @@ func TestPromptAgentReportsUncertainDeliveryWithoutFocusingOrRetrying(t *testing
 	client.sleep = func(time.Duration) {}
 
 	err := client.PromptAgent("w1:p2", "Check Relay program mail and patrol state.")
-	if !errors.Is(err, ErrPromptDeliveryUncertain) {
+	if !errors.Is(err, mux.ErrPromptDeliveryUncertain) {
 		t.Fatalf("error = %v, want ErrPromptDeliveryUncertain", err)
 	}
 	want := [][]string{
@@ -355,7 +357,7 @@ func TestPromptAgentTreatsPromptTimeoutAndCancellationAsUncertain(t *testing.T) 
 			})
 
 			err := client.PromptAgent("w1:p2", "Check Relay program mail and patrol state.")
-			if !errors.Is(err, ErrPromptDeliveryUncertain) ||
+			if !errors.Is(err, mux.ErrPromptDeliveryUncertain) ||
 				!errors.Is(err, promptErr) {
 				t.Fatalf("prompt error = %v, want ErrPromptDeliveryUncertain wrapping %v", err, promptErr)
 			}
@@ -421,7 +423,7 @@ func TestPromptAgentDoesNotFallbackFromUnknownOrChangedState(t *testing.T) {
 	client.sleep = func(time.Duration) {}
 
 	err := client.PromptAgent("w1:p2", "Check your Relay inbox.")
-	if !errors.Is(err, ErrPromptDeliveryUncertain) ||
+	if !errors.Is(err, mux.ErrPromptDeliveryUncertain) ||
 		!strings.Contains(err.Error(), "terminal fallback was not attempted") {
 		t.Fatalf("unknown-state error = %v", err)
 	}
@@ -449,7 +451,7 @@ func TestPromptAgentReportsTerminalControlInBandFailure(t *testing.T) {
 	client.sleep = func(time.Duration) {}
 
 	err := client.PromptAgent("w1:p2", "Check your Relay inbox.")
-	if !errors.Is(err, ErrPromptDeliveryUncertain) ||
+	if !errors.Is(err, mux.ErrPromptDeliveryUncertain) ||
 		!strings.Contains(err.Error(), "terminal target w1:p2 not found") {
 		t.Fatalf("terminal-control failure = %v", err)
 	}

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/ronaknnathani/relay/internal/mux"
 )
 
 func TestRequireRejectsMissingBinaryBeforeAnythingElse(t *testing.T) {
@@ -11,11 +13,11 @@ func TestRequireRejectsMissingBinaryBeforeAnythingElse(t *testing.T) {
 	t.Setenv("HERDR_WORKSPACE_ID", "w7")
 	listed := false
 
-	_, err := Require(Requirement{
+	_, err := Require(mux.Requirement{
 		Command:   "relay program new",
 		Topology:  true,
 		Available: func() bool { return false },
-		Agents: func() ([]Agent, error) {
+		Agents: func() ([]mux.Agent, error) {
 			listed = true
 			return nil, nil
 		},
@@ -48,11 +50,11 @@ func TestRequireRejectsMissingTopologyWithoutFallback(t *testing.T) {
 			t.Setenv("HERDR_ENV", test.env)
 			t.Setenv("HERDR_WORKSPACE_ID", test.workspaceID)
 
-			_, err := Require(Requirement{
+			_, err := Require(mux.Requirement{
 				Command:   "relay program worker start",
 				Topology:  true,
 				Available: func() bool { return true },
-				Agents:    func() ([]Agent, error) { return nil, nil },
+				Agents:    func() ([]mux.Agent, error) { return nil, nil },
 			})
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("Require error = %v", err)
@@ -68,11 +70,11 @@ func TestRequireFailsClosedWhenServerIsUnreachable(t *testing.T) {
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "w7")
 
-	_, err := Require(Requirement{
+	_, err := Require(mux.Requirement{
 		Command:   "relay program patrol run",
 		Topology:  false,
 		Available: func() bool { return true },
-		Agents:    func() ([]Agent, error) { return nil, errors.New("connection refused") },
+		Agents:    func() ([]mux.Agent, error) { return nil, errors.New("connection refused") },
 	})
 	if err == nil {
 		t.Fatal("Require succeeded with an unreachable Herdr server")
@@ -88,13 +90,13 @@ func TestRequireReturnsWorkspaceAndReusesTheAgentList(t *testing.T) {
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "w7")
 	calls := 0
-	agents := []Agent{{Status: StatusIdle, PaneID: "w7:p1"}}
+	agents := []mux.Agent{{Status: mux.StatusIdle, PaneID: "w7:p1"}}
 
-	readiness, err := Require(Requirement{
+	readiness, err := Require(mux.Requirement{
 		Command:   "relay program worker start",
 		Topology:  true,
 		Available: func() bool { return true },
-		Agents: func() ([]Agent, error) {
+		Agents: func() ([]mux.Agent, error) {
 			calls++
 			return agents, nil
 		},
@@ -114,10 +116,10 @@ func TestRequireWithoutTopologyIgnoresWorkspaceEnvironment(t *testing.T) {
 	t.Setenv("HERDR_ENV", "")
 	t.Setenv("HERDR_WORKSPACE_ID", "")
 
-	readiness, err := Require(Requirement{
+	readiness, err := Require(mux.Requirement{
 		Command:   "relay resume",
 		Available: func() bool { return true },
-		Agents:    func() ([]Agent, error) { return []Agent{}, nil },
+		Agents:    func() ([]mux.Agent, error) { return []mux.Agent{}, nil },
 	})
 	if err != nil {
 		t.Fatalf("Require: %v", err)
@@ -132,7 +134,7 @@ func TestRequireDefaultsToTheInstalledClient(t *testing.T) {
 	t.Cleanup(func() { lookPath = previous })
 	lookPath = func(string) (string, error) { return "", errors.New("not found") }
 
-	if _, err := Require(Requirement{Command: "relay resume"}); err == nil {
+	if _, err := Require(mux.Requirement{Command: "relay resume"}); err == nil {
 		t.Fatal("Require succeeded with default seams and no binary")
 	}
 }

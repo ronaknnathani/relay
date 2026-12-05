@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ronaknnathani/relay/internal/mux"
 )
 
 // scriptedHerdr answers herdr invocations in order and records every command,
@@ -75,8 +77,8 @@ func agentList(agents ...string) string {
 	return `{"result":{"agents":[` + strings.Join(agents, ",") + `]}}`
 }
 
-func workerIdentity() SessionIdentity {
-	return SessionIdentity{
+func workerIdentity() mux.SessionIdentity {
+	return mux.SessionIdentity{
 		PaneID: "w1:p2", TabID: "w1:t2", WorkspaceID: "w1",
 		TerminalID: "term_a", NativeSessionID: "native-123",
 	}
@@ -100,7 +102,7 @@ func TestAgentListParsesTheTerminalID(t *testing.T) {
 
 func TestSessionIdentityRejectsAReusedPane(t *testing.T) {
 	identity := workerIdentity()
-	for name, agent := range map[string]Agent{
+	for name, agent := range map[string]mux.Agent{
 		"different native session": {
 			PaneID: "w1:p2", TabID: "w1:t2", WorkspaceID: "w1",
 			TerminalID: "term_a", NativeSessionID: "native-999",
@@ -127,7 +129,7 @@ func TestSessionIdentityRejectsAReusedPane(t *testing.T) {
 			}
 		})
 	}
-	if (SessionIdentity{}).Matches(Agent{}) {
+	if (mux.SessionIdentity{}).Matches(mux.Agent{}) {
 		t.Fatal("an empty identity matched an empty agent")
 	}
 }
@@ -144,7 +146,7 @@ func TestExitAgentConfirmsTheExactSessionIsGone(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExitAgent: %v", err)
 	}
-	if result.Outcome != ExitedNow || !result.PaneGone {
+	if result.Outcome != mux.ExitedNow || !result.PaneGone {
 		t.Fatalf("result = %#v, want a confirmed exit with a free pane", result)
 	}
 	for _, call := range script.commands() {
@@ -178,7 +180,7 @@ func TestExitAgentPressesEnterWhenHerdrOnlyStagesTheCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExitAgent: %v", err)
 	}
-	if result.Outcome != ExitedNow || !result.PaneGone {
+	if result.Outcome != mux.ExitedNow || !result.PaneGone {
 		t.Fatalf("result = %#v, want a confirmed exit", result)
 	}
 	if len(script.inputs) != 1 || !strings.Contains(string(script.inputs[0]), `"bytes":"DQ=="`) {
@@ -200,7 +202,7 @@ func TestExitAgentReportsAnAgentThatNeverEnded(t *testing.T) {
 	}}
 
 	_, err := script.client().ExitAgent(workerIdentity())
-	if !errors.Is(err, ErrExitUncertain) {
+	if !errors.Is(err, mux.ErrExitUncertain) {
 		t.Fatalf("ExitAgent = %v, want ErrExitUncertain", err)
 	}
 }
@@ -213,7 +215,7 @@ func TestExitAgentRefusesToClaimAnExitItCannotRead(t *testing.T) {
 	}}
 
 	_, err := script.client().ExitAgent(workerIdentity())
-	if !errors.Is(err, ErrExitUncertain) {
+	if !errors.Is(err, mux.ErrExitUncertain) {
 		t.Fatalf("ExitAgent = %v, want ErrExitUncertain", err)
 	}
 }
@@ -230,8 +232,8 @@ func TestExitAgentReportsAReplacementSessionOnTheSamePane(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExitAgent: %v", err)
 	}
-	if result.Outcome != ExitedReplaced {
-		t.Fatalf("outcome = %q, want %q", result.Outcome, ExitedReplaced)
+	if result.Outcome != mux.ExitedReplaced {
+		t.Fatalf("outcome = %q, want %q", result.Outcome, mux.ExitedReplaced)
 	}
 	if result.PaneGone {
 		t.Fatal("a replaced pane was reported as free to close")
@@ -251,7 +253,7 @@ func TestExitAgentTreatsAnAbsentSessionAsAlreadyExited(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExitAgent: %v", err)
 	}
-	if result.Outcome != ExitedAlready || !result.PaneGone {
+	if result.Outcome != mux.ExitedAlready || !result.PaneGone {
 		t.Fatalf("result = %#v, want an already-exited session", result)
 	}
 	for _, call := range script.commands() {
@@ -262,7 +264,7 @@ func TestExitAgentTreatsAnAbsentSessionAsAlreadyExited(t *testing.T) {
 }
 
 func TestExitAgentNeverInterruptsABusyAgent(t *testing.T) {
-	for _, status := range []Status{StatusWorking, StatusBlocked} {
+	for _, status := range []mux.Status{mux.StatusWorking, mux.StatusBlocked} {
 		t.Run(string(status), func(t *testing.T) {
 			busy := strings.Replace(workerAgentJSON, `"agent_status":"idle"`,
 				`"agent_status":"`+string(status)+`"`, 1)
@@ -271,7 +273,7 @@ func TestExitAgentNeverInterruptsABusyAgent(t *testing.T) {
 			}}
 
 			_, err := script.client().ExitAgent(workerIdentity())
-			if !errors.Is(err, ErrAgentBusy) {
+			if !errors.Is(err, mux.ErrAgentBusy) {
 				t.Fatalf("ExitAgent = %v, want ErrAgentBusy", err)
 			}
 			for _, call := range script.commands() {
@@ -285,7 +287,7 @@ func TestExitAgentNeverInterruptsABusyAgent(t *testing.T) {
 
 func TestExitAgentRefusesAnUnnamedPane(t *testing.T) {
 	script := &scriptedHerdr{t: t}
-	if _, err := script.client().ExitAgent(SessionIdentity{}); err == nil {
+	if _, err := script.client().ExitAgent(mux.SessionIdentity{}); err == nil {
 		t.Fatal("ExitAgent accepted an identity with no pane")
 	}
 	if len(script.calls) != 0 {
@@ -295,16 +297,16 @@ func TestExitAgentRefusesAnUnnamedPane(t *testing.T) {
 
 func TestPaneOccupantFindsAReplacementByPaneOrTab(t *testing.T) {
 	identity := workerIdentity()
-	replacement := Agent{PaneID: "w1:p2", TabID: "w1:tZ", NativeSessionID: "native-999"}
-	if agent, found := PaneOccupant([]Agent{replacement}, identity); !found || agent.NativeSessionID != "native-999" {
+	replacement := mux.Agent{PaneID: "w1:p2", TabID: "w1:tZ", NativeSessionID: "native-999"}
+	if agent, found := mux.PaneOccupant([]mux.Agent{replacement}, identity); !found || agent.NativeSessionID != "native-999" {
 		t.Fatalf("PaneOccupant = %#v/%t, want the pane replacement", agent, found)
 	}
-	byTab := Agent{PaneID: "w1:pZ", TabID: "w1:t2", NativeSessionID: "native-888"}
-	if agent, found := PaneOccupant([]Agent{byTab}, identity); !found || agent.NativeSessionID != "native-888" {
+	byTab := mux.Agent{PaneID: "w1:pZ", TabID: "w1:t2", NativeSessionID: "native-888"}
+	if agent, found := mux.PaneOccupant([]mux.Agent{byTab}, identity); !found || agent.NativeSessionID != "native-888" {
 		t.Fatalf("PaneOccupant = %#v/%t, want the tab replacement", agent, found)
 	}
-	elsewhere := Agent{PaneID: "w1:pZ", TabID: "w1:tZ"}
-	if _, found := PaneOccupant([]Agent{elsewhere}, identity); found {
+	elsewhere := mux.Agent{PaneID: "w1:pZ", TabID: "w1:tZ"}
+	if _, found := mux.PaneOccupant([]mux.Agent{elsewhere}, identity); found {
 		t.Fatal("PaneOccupant matched an unrelated agent")
 	}
 }

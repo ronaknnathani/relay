@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
 	"github.com/ronaknnathani/relay/internal/mailbox"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/patrol"
 	"github.com/ronaknnathani/relay/internal/program"
 	"github.com/ronaknnathani/relay/internal/project"
@@ -41,11 +41,11 @@ func (c *liveAcceptanceClock) Set(now time.Time) {
 
 func TestPatrolWakesTheExistingTLPaneWithoutStartingASession(t *testing.T) {
 	p, childDir := createLiveTLFixture(t)
-	tl := herdr.Agent{
+	tl := mux.Agent{
 		PaneID: "tl-pane", TerminalTitle: "relay:program:" + p.Slug + " - GitHub Copilot",
-		Status: herdr.StatusIdle, NativeSessionID: "existing-session",
+		Status: mux.StatusIdle, NativeSessionID: "existing-session",
 	}
-	client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{tl}}}
+	client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{tl}}}
 	sendLiveTLMail(t, p.Slug, childDir, "m-1")
 
 	start := time.Date(2026, 8, 31, 13, 0, 0, 0, time.UTC)
@@ -100,13 +100,13 @@ func TestPatrolWakesTheExistingTLPaneWithoutStartingASession(t *testing.T) {
 
 func TestPatrolSuppressesRetriesAfterUnconfirmedLiveDoorbell(t *testing.T) {
 	p, childDir := createLiveTLFixture(t)
-	tl := herdr.Agent{
+	tl := mux.Agent{
 		PaneID: "tl-pane", TerminalTitle: "relay:program:" + p.Slug,
-		Status: herdr.StatusDone, NativeSessionID: "existing-session",
+		Status: mux.StatusDone, NativeSessionID: "existing-session",
 	}
 	client := &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{tl}},
-		promptErr:      herdr.ErrPromptDeliveryUncertain,
+		agentResponses: [][]mux.Agent{{tl}},
+		promptErr:      mux.ErrPromptDeliveryUncertain,
 	}
 	sendLiveTLMail(t, p.Slug, childDir, "m-1")
 

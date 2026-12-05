@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/program"
 	"github.com/ronaknnathani/relay/internal/programview"
 	"github.com/ronaknnathani/relay/internal/project"
@@ -239,14 +239,14 @@ var referenceArtifactNames = []string{
 
 type controlledAgentLister struct {
 	release <-chan struct{}
-	agents  []herdr.Agent
+	agents  []mux.Agent
 	err     error
 	once    sync.Once
 	started chan struct{}
 	delay   time.Duration
 }
 
-func (l *controlledAgentLister) Agents() ([]herdr.Agent, error) {
+func (l *controlledAgentLister) Agents() ([]mux.Agent, error) {
 	if l.started != nil {
 		l.once.Do(func() { close(l.started) })
 	}
@@ -256,7 +256,7 @@ func (l *controlledAgentLister) Agents() ([]herdr.Agent, error) {
 	if l.delay > 0 {
 		time.Sleep(l.delay)
 	}
-	return append([]herdr.Agent(nil), l.agents...), l.err
+	return append([]mux.Agent(nil), l.agents...), l.err
 }
 
 type controlledFetcher struct {

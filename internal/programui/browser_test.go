@@ -20,7 +20,7 @@ import (
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/programview"
 )
 
@@ -2091,8 +2091,8 @@ func TestBrowserShowsSixSecondExternalRefreshProvenance(t *testing.T) {
 					},
 					Agents: &controlledAgentLister{
 						delay: herdrDelay,
-						agents: []herdr.Agent{{
-							Status: herdr.StatusWorking, PaneID: "pane-42", CWD: worktree,
+						agents: []mux.Agent{{
+							Status: mux.StatusWorking, PaneID: "pane-42", CWD: worktree,
 						}},
 					},
 				})
@@ -2392,7 +2392,7 @@ func TestBrowserRetainsAndRecoversEachExternalSource(t *testing.T) {
 					Number: 42, Ref: "#42", State: "open", Title: title,
 				}, nil
 			})
-			agents := agentListerFunc(func() ([]herdr.Agent, error) {
+			agents := agentListerFunc(func() ([]mux.Agent, error) {
 				if source == "Herdr" && phase.Load() == 1 {
 					return nil, errors.New("Herdr unavailable")
 				}
@@ -2400,8 +2400,8 @@ func TestBrowserRetainsAndRecoversEachExternalSource(t *testing.T) {
 				if phase.Load() == 2 {
 					paneID = "pane-recovered"
 				}
-				return []herdr.Agent{{
-					Status: herdr.StatusWorking, PaneID: paneID, CWD: worktree,
+				return []mux.Agent{{
+					Status: mux.StatusWorking, PaneID: paneID, CWD: worktree,
 				}}, nil
 			})
 

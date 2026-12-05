@@ -12,7 +12,7 @@ import (
 
 	"github.com/ronaknnathani/relay/internal/agent"
 	"github.com/ronaknnathani/relay/internal/config"
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/program"
 )
 
@@ -206,12 +206,12 @@ func TestProgramResumeLaunchesFreshTLReentry(t *testing.T) {
 func TestProgramResumeRefusesToLaunchASecondTL(t *testing.T) {
 	for _, test := range []struct {
 		name   string
-		agents []herdr.Agent
+		agents []mux.Agent
 		want   []string
 	}{
 		{
 			name: "one live owner",
-			agents: []herdr.Agent{
+			agents: []mux.Agent{
 				{PaneID: "near", TerminalTitle: "relay:program:governance-other"},
 				{PaneID: "tl-1", TerminalTitle: "relay:program:governance - GitHub Copilot"},
 			},
@@ -220,7 +220,7 @@ func TestProgramResumeRefusesToLaunchASecondTL(t *testing.T) {
 		},
 		{
 			name: "ambiguous owners",
-			agents: []herdr.Agent{
+			agents: []mux.Agent{
 				{PaneID: "tl-1", TerminalTitle: "relay:program:governance"},
 				{PaneID: "tl-2", TerminalTitle: "relay:program:governance - GitHub Copilot"},
 			},
@@ -230,7 +230,7 @@ func TestProgramResumeRefusesToLaunchASecondTL(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			repo := newTestRepo(t)
 			t.Setenv("HOME", t.TempDir())
-			installManagedHerdrFakes(t, &fakeHerdrClient{agentResponses: [][]herdr.Agent{test.agents}})
+			installManagedHerdrFakes(t, &fakeHerdrClient{agentResponses: [][]mux.Agent{test.agents}})
 			saveProgramTestConfig(t)
 			repoRoot, err := filepath.EvalSymlinks(repo)
 			if err != nil {

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
 	"github.com/ronaknnathani/relay/internal/mailbox"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/program"
 	"github.com/ronaknnathani/relay/internal/project"
 	"github.com/ronaknnathani/relay/internal/prwatch"
@@ -73,8 +73,8 @@ func recordItemPR(t *testing.T, p program.Program, itemID, ref string) program.P
 	return loaded
 }
 
-func liveWorkerAgent(manifest project.Manifest, status herdr.Status) herdr.Agent {
-	return herdr.Agent{
+func liveWorkerAgent(manifest project.Manifest, status mux.Status) mux.Agent {
+	return mux.Agent{
 		Status: status, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
 		TerminalTitle: "relay:" + manifest.Slug + " - GitHub Copilot",
 		ForegroundCWD: *manifest.Worktree, NativeSessionID: "session-9",
@@ -209,7 +209,7 @@ func TestRequestChangeSendsDurableFeedbackToTheExistingWorker(t *testing.T) {
 	p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
 	p = recordItemPR(t, p, item.ID, "https://github.com/acme/widgets/pull/7")
 	client := installManagedHerdrFakes(t, &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{liveWorkerAgent(manifest, herdr.StatusIdle)}},
+		agentResponses: [][]mux.Agent{{liveWorkerAgent(manifest, mux.StatusIdle)}},
 	})
 	installFakePRInspection(t, openPRInspection("REVIEW_REQUIRED"), nil)
 
@@ -263,7 +263,7 @@ func TestRequestChangeRetryDoesNotDuplicateFeedbackOrDoorbells(t *testing.T) {
 	p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
 	p = recordItemPR(t, p, item.ID, "https://github.com/acme/widgets/pull/7")
 	client := installManagedHerdrFakes(t, &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{liveWorkerAgent(manifest, herdr.StatusIdle)}},
+		agentResponses: [][]mux.Agent{{liveWorkerAgent(manifest, mux.StatusIdle)}},
 	})
 	installFakePRInspection(t, openPRInspection("REVIEW_REQUIRED"), nil)
 
@@ -302,7 +302,7 @@ func TestRequestChangeAfterAWorkerAcknowledgedTheSameRequestWritesNothingNew(t *
 	p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
 	p = recordItemPR(t, p, item.ID, "https://github.com/acme/widgets/pull/7")
 	installManagedHerdrFakes(t, &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{liveWorkerAgent(manifest, herdr.StatusIdle)}},
+		agentResponses: [][]mux.Agent{{liveWorkerAgent(manifest, mux.StatusIdle)}},
 	})
 	installFakePRInspection(t, openPRInspection("REVIEW_REQUIRED"), nil)
 
@@ -337,7 +337,7 @@ func TestRequestChangeWithADifferentRequestWritesASecondMessage(t *testing.T) {
 	p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
 	p = recordItemPR(t, p, item.ID, "https://github.com/acme/widgets/pull/7")
 	installManagedHerdrFakes(t, &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{liveWorkerAgent(manifest, herdr.StatusIdle)}},
+		agentResponses: [][]mux.Agent{{liveWorkerAgent(manifest, mux.StatusIdle)}},
 	})
 	installFakePRInspection(t, openPRInspection("REVIEW_REQUIRED"), nil)
 
@@ -362,7 +362,7 @@ func TestRequestChangeDoesNotInterruptABusyWorker(t *testing.T) {
 	p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
 	p = recordItemPR(t, p, item.ID, "https://github.com/acme/widgets/pull/7")
 	client := installManagedHerdrFakes(t, &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{liveWorkerAgent(manifest, herdr.StatusWorking)}},
+		agentResponses: [][]mux.Agent{{liveWorkerAgent(manifest, mux.StatusWorking)}},
 	})
 	installFakePRInspection(t, openPRInspection("REVIEW_REQUIRED"), nil)
 
@@ -393,7 +393,7 @@ func TestRequestChangeDoesNotInterruptABusyWorker(t *testing.T) {
 func TestRequestChangeWithNoLiveWorkerKeepsTheMessageAndReportsStart(t *testing.T) {
 	p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
 	p = recordItemPR(t, p, item.ID, "https://github.com/acme/widgets/pull/7")
-	client := installManagedHerdrFakes(t, &fakeHerdrClient{agentResponses: [][]herdr.Agent{nil}})
+	client := installManagedHerdrFakes(t, &fakeHerdrClient{agentResponses: [][]mux.Agent{nil}})
 	installFakePRInspection(t, openPRInspection("REVIEW_REQUIRED"), nil)
 
 	out, err := runProgramCommand(t, "worker", "request-change", p.Slug, item.ID,
@@ -421,7 +421,7 @@ func TestRequestChangeKeepsAClosedUnmergedPullRequestOnItsOriginalWorker(t *test
 	p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
 	p = recordItemPR(t, p, item.ID, "https://github.com/acme/widgets/pull/7")
 	installManagedHerdrFakes(t, &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{liveWorkerAgent(manifest, herdr.StatusIdle)}},
+		agentResponses: [][]mux.Agent{{liveWorkerAgent(manifest, mux.StatusIdle)}},
 	})
 	inspection := openPRInspection("REVIEW_REQUIRED")
 	inspection.State = prwatch.StateClosed
@@ -453,7 +453,7 @@ func TestRequestChangeOnAnApprovedPullRequestCreatesAPendingFollowUp(t *testing.
 	p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
 	p = recordItemPR(t, p, item.ID, "https://github.com/acme/widgets/pull/7")
 	client := installManagedHerdrFakes(t, &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{liveWorkerAgent(manifest, herdr.StatusIdle)}},
+		agentResponses: [][]mux.Agent{{liveWorkerAgent(manifest, mux.StatusIdle)}},
 	})
 	inspection := openPRInspection(prwatch.ReviewApproved)
 	inspection.MergeStateStatus = "CLEAN"
@@ -516,7 +516,7 @@ func TestRequestChangeOnAQueuedPullRequestCreatesAPendingFollowUp(t *testing.T) 
 	p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
 	p = recordItemPR(t, p, item.ID, "https://github.com/acme/widgets/pull/7")
 	client := installManagedHerdrFakes(t, &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{liveWorkerAgent(manifest, herdr.StatusIdle)}},
+		agentResponses: [][]mux.Agent{{liveWorkerAgent(manifest, mux.StatusIdle)}},
 	})
 	inspection := openPRInspection("REVIEW_REQUIRED")
 	inspection.MergeStateStatus = prwatch.MergeStateQueued
@@ -544,7 +544,7 @@ func TestRequestChangeReusesAPendingFollowUpForTheSameRequest(t *testing.T) {
 	p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
 	p = recordItemPR(t, p, item.ID, "https://github.com/acme/widgets/pull/7")
 	installManagedHerdrFakes(t, &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{liveWorkerAgent(manifest, herdr.StatusIdle)}},
+		agentResponses: [][]mux.Agent{{liveWorkerAgent(manifest, mux.StatusIdle)}},
 	})
 	inspection := openPRInspection(prwatch.ReviewApproved)
 	installFakePRInspection(t, inspection, nil)
@@ -589,13 +589,13 @@ func TestRequestChangeOnAMergedPullRequestDispatchesAndStartsAFollowUp(t *testin
 	p, item, manifest := createChangeFixture(t, program.ItemDispatched)
 	p = recordItemPR(t, p, item.ID, "https://github.com/acme/widgets/pull/7")
 	mergeProgramItem(t, p.Slug, item.ID)
-	worker := liveWorkerAgent(manifest, herdr.StatusIdle)
-	client := &fakeHerdrClient{tab: herdr.Tab{ID: "w7:t10", RootPaneID: "w7:p10"}}
-	client.agentsHook = func() ([]herdr.Agent, error) {
-		agents := []herdr.Agent{worker}
+	worker := liveWorkerAgent(manifest, mux.StatusIdle)
+	client := &fakeHerdrClient{tab: mux.Tab{ID: "w7:t10", RootPaneID: "w7:p10"}}
+	client.agentsHook = func() ([]mux.Agent, error) {
+		agents := []mux.Agent{worker}
 		if followUp, ok := loadFollowUpWorktree(t, "governance-w2"); ok {
-			agents = append(agents, herdr.Agent{
-				Status: herdr.StatusIdle, PaneID: "w7:p10", TabID: "w7:t10", WorkspaceID: "w7",
+			agents = append(agents, mux.Agent{
+				Status: mux.StatusIdle, PaneID: "w7:p10", TabID: "w7:t10", WorkspaceID: "w7",
 				TerminalTitle: "relay:governance-w2 - GitHub Copilot",
 				ForegroundCWD: followUp, NativeSessionID: "session-10",
 			})
@@ -649,10 +649,10 @@ func TestRequestChangeReportsAPartialFollowUpWithoutRollingItBack(t *testing.T) 
 	p, item, manifest := createChangeFixture(t, program.ItemDispatched)
 	p = recordItemPR(t, p, item.ID, "https://github.com/acme/widgets/pull/7")
 	mergeProgramItem(t, p.Slug, item.ID)
-	worker := liveWorkerAgent(manifest, herdr.StatusIdle)
+	worker := liveWorkerAgent(manifest, mux.StatusIdle)
 	client := installManagedHerdrFakes(t, &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{worker}},
-		tab:            herdr.Tab{ID: "w7:t10", RootPaneID: "w7:p10"},
+		agentResponses: [][]mux.Agent{{worker}},
+		tab:            mux.Tab{ID: "w7:t10", RootPaneID: "w7:p10"},
 	})
 	installWorkerFakes(t, client)
 	inspection := openPRInspection(prwatch.ReviewApproved)
@@ -684,7 +684,7 @@ func TestRequestChangeWritesNothingWhenGitHubCannotBeRead(t *testing.T) {
 	p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
 	p = recordItemPR(t, p, item.ID, "https://github.com/acme/widgets/pull/7")
 	client := installManagedHerdrFakes(t, &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{liveWorkerAgent(manifest, herdr.StatusIdle)}},
+		agentResponses: [][]mux.Agent{{liveWorkerAgent(manifest, mux.StatusIdle)}},
 	})
 	installFakePRInspection(t, prwatch.Inspection{}, errors.New("gh: network is unreachable"))
 	programBefore, err := os.ReadFile(program.ManifestPath(program.ActiveDir(), p.Slug))
@@ -765,8 +765,8 @@ func TestRequestChangeKeepsTheRequestDurableWhenTheDoorbellIsUncertain(t *testin
 	p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
 	p = recordItemPR(t, p, item.ID, "https://github.com/acme/widgets/pull/7")
 	client := installManagedHerdrFakes(t, &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{liveWorkerAgent(manifest, herdr.StatusIdle)}},
-		promptErr:      herdr.ErrPromptDeliveryUncertain,
+		agentResponses: [][]mux.Agent{{liveWorkerAgent(manifest, mux.StatusIdle)}},
+		promptErr:      mux.ErrPromptDeliveryUncertain,
 	})
 	installFakePRInspection(t, openPRInspection("REVIEW_REQUIRED"), nil)
 
@@ -815,7 +815,7 @@ func TestRequestChangeAcceptsBothRecordedPullRequestReferenceForms(t *testing.T)
 			p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
 			p = recordItemPR(t, p, item.ID, ref)
 			installManagedHerdrFakes(t, &fakeHerdrClient{
-				agentResponses: [][]herdr.Agent{{liveWorkerAgent(manifest, herdr.StatusIdle)}},
+				agentResponses: [][]mux.Agent{{liveWorkerAgent(manifest, mux.StatusIdle)}},
 			})
 			installFakePRInspection(t, openPRInspection("REVIEW_REQUIRED"), nil)
 
@@ -943,7 +943,7 @@ func TestRequestChangeRoutesSecondaryRepositoryToSameWorker(t *testing.T) {
 	p, item, manifest := createSecondaryWorkerFixture(t, program.ItemDispatched)
 	p = recordItemPR(t, p, item.ID, "https://github.com/acme/widgets/pull/7")
 	client := installManagedHerdrFakes(t, &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{liveWorkerAgent(manifest, herdr.StatusIdle)}},
+		agentResponses: [][]mux.Agent{{liveWorkerAgent(manifest, mux.StatusIdle)}},
 	})
 	installFakePRInspection(t, openPRInspection("REVIEW_REQUIRED"), nil)
 
@@ -963,7 +963,7 @@ func TestRequestChangeSecondaryFollowUpInheritsRepository(t *testing.T) {
 	p, item, manifest := createSecondaryWorkerFixture(t, program.ItemDispatched)
 	p = recordItemPR(t, p, item.ID, "https://github.com/acme/widgets/pull/7")
 	installManagedHerdrFakes(t, &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{liveWorkerAgent(manifest, herdr.StatusIdle)}},
+		agentResponses: [][]mux.Agent{{liveWorkerAgent(manifest, mux.StatusIdle)}},
 	})
 	installFakePRInspection(t, openPRInspection(prwatch.ReviewApproved), nil)
 

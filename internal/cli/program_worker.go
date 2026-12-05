@@ -11,8 +11,9 @@ import (
 	"time"
 
 	"github.com/ronaknnathani/relay/internal/gitx"
-	"github.com/ronaknnathani/relay/internal/herdr"
 	"github.com/ronaknnathani/relay/internal/mailbox"
+	"github.com/ronaknnathani/relay/internal/mux"
+	"github.com/ronaknnathani/relay/internal/mux/backend"
 	"github.com/ronaknnathani/relay/internal/patrollock"
 	"github.com/ronaknnathani/relay/internal/program"
 	"github.com/ronaknnathani/relay/internal/project"
@@ -26,46 +27,31 @@ const (
 	workerPollTimeout         = 30 * time.Second
 	workerStartLockTimeout    = 30 * time.Second
 	workerLabelLimit          = 80
-	workerNotRunning          = herdr.Status("not-running")
+	workerNotRunning          = mux.Status("not-running")
 )
 
-type herdrRuntimeClient interface {
-	Agents() ([]herdr.Agent, error)
-	Tabs(workspaceID string) ([]herdr.TabInfo, error)
-	Panes(workspaceID string) ([]herdr.Pane, error)
-	CreateTab(workspaceID, cwd, label string) (herdr.Tab, error)
-	CloseTab(tabID string) error
-	ClosePane(paneID string) error
-	RunPane(paneID, command string) error
-	RenameAgent(target, name string) error
-	PromptAgent(target, text string) error
-	ExitAgent(identity herdr.SessionIdentity) (herdr.ExitResult, error)
-	FocusAgent(target string) error
-	ShowNotification(title, body string) error
-}
-
 var (
-	newHerdrClient = func() herdrRuntimeClient {
-		return herdr.NewClientWithCommandTimeout(context.Background(), herdrCommandTimeout)
+	newHerdrClient = func() mux.Client {
+		return backend.NewClient(context.Background(), herdrCommandTimeout)
 	}
-	herdrAvailable                = herdr.Available
+	herdrAvailable                = backend.Available
 	workerNow                     = time.Now
 	workerSleep                   = time.Sleep
 	programWorkerStartSaveProgram = program.Save
 )
 
 type programWorkerOutput struct {
-	Item            string       `json:"item"`
-	Project         string       `json:"project"`
-	Worktree        string       `json:"worktree"`
-	WorkspaceID     string       `json:"workspace_id,omitempty"`
-	TabID           string       `json:"tab_id,omitempty"`
-	PaneID          string       `json:"pane_id,omitempty"`
-	WorkerName      string       `json:"worker_name"`
-	NativeSessionID string       `json:"native_session_id,omitempty"`
-	Status          herdr.Status `json:"status"`
-	Adopted         bool         `json:"adopted"`
-	FocusCommand    string       `json:"focus_command"`
+	Item            string     `json:"item"`
+	Project         string     `json:"project"`
+	Worktree        string     `json:"worktree"`
+	WorkspaceID     string     `json:"workspace_id,omitempty"`
+	TabID           string     `json:"tab_id,omitempty"`
+	PaneID          string     `json:"pane_id,omitempty"`
+	WorkerName      string     `json:"worker_name"`
+	NativeSessionID string     `json:"native_session_id,omitempty"`
+	Status          mux.Status `json:"status"`
+	Adopted         bool       `json:"adopted"`
+	FocusCommand    string     `json:"focus_command"`
 }
 
 type programWorkerListEntry struct {
@@ -78,7 +64,7 @@ type programWorkerListEntry struct {
 	TabID           string             `json:"tab_id,omitempty"`
 	PaneID          string             `json:"pane_id,omitempty"`
 	NativeSessionID string             `json:"native_session_id,omitempty"`
-	Status          herdr.Status       `json:"status"`
+	Status          mux.Status         `json:"status"`
 	Live            bool               `json:"live"`
 }
 
@@ -119,7 +105,7 @@ const (
 type programWorkerNotifyResult struct {
 	outcome    programWorkerNotifyOutcome
 	target     programWorkerTarget
-	agent      herdr.Agent
+	agent      mux.Agent
 	messageIDs []string
 }
 
@@ -461,7 +447,7 @@ func startProgramWorkerLocked(
 		return programWorkerOutput{}, err
 	}
 	if found {
-		return programWorkerResult(target, agent, herdr.WorkerName(programSlug, itemID), true), nil
+		return programWorkerResult(target, agent, mux.WorkerName(programSlug, itemID), true), nil
 	}
 
 	tab, err := client.CreateTab(readiness.WorkspaceID, *target.manifest.Worktree, workerTabLabel(target.item))
@@ -484,7 +470,7 @@ func startProgramWorkerLocked(
 	if agent.PaneID == "" {
 		agent.PaneID = tab.RootPaneID
 	}
-	name := herdr.WorkerName(programSlug, itemID)
+	name := mux.WorkerName(programSlug, itemID)
 	if err := client.RenameAgent(agent.PaneID, name); err != nil {
 		return programWorkerOutput{}, err
 	}
@@ -580,22 +566,22 @@ func ensureProgramWorkerWatcher(
 // waitForProgramWorkerOwner waits for Herdr to report exactly one live agent
 // carrying the child project's Relay identity. Ambiguous ownership fails at
 // once because no amount of waiting resolves two owners.
-func waitForProgramWorkerOwner(client herdrRuntimeClient, childSlug, worktree string) error {
+func waitForProgramWorkerOwner(client mux.Client, childSlug, worktree string) error {
 	deadline := workerNow().Add(workerPollTimeout)
 	interval := workerPollInitialInterval
-	var duplicate *herdr.DuplicateProjectOwnerError
+	var duplicate *mux.DuplicateProjectOwnerError
 	for {
 		agents, err := client.Agents()
 		if err != nil {
 			return err
 		}
 		if worktree != "" {
-			matches := herdr.LiveWorkers(agents, childSlug, "", worktree)
+			matches := mux.LiveWorkers(agents, childSlug, "", worktree)
 			if len(matches) > 1 {
 				return duplicateProgramWorkerError(childSlug, matches)
 			}
 		}
-		_, err = herdr.FindLiveProjectOwner(agents, childSlug)
+		_, err = mux.FindLiveProjectOwner(agents, childSlug)
 		switch {
 		case err == nil:
 			return nil
@@ -700,10 +686,10 @@ func runProgramWorkerList(out io.Writer, programSlug string, jsonOutput bool) er
 			ItemStatus: item.Status,
 			Project:    manifest.Slug,
 			Worktree:   *manifest.Worktree,
-			WorkerName: herdr.WorkerName(p.Slug, item.ID),
+			WorkerName: mux.WorkerName(p.Slug, item.ID),
 			Status:     workerNotRunning,
 		}
-		if agent, ok := herdr.FindLiveWorker(agents, manifest.Slug, manifest.Repo, *manifest.Worktree); ok {
+		if agent, ok := mux.FindLiveWorker(agents, manifest.Slug, manifest.Repo, *manifest.Worktree); ok {
 			entry.WorkspaceID = agent.WorkspaceID
 			entry.TabID = agent.TabID
 			entry.PaneID = agent.PaneID
@@ -815,7 +801,7 @@ func notifyLiveProgramWorker(programSlug, itemID string) (programWorkerNotifyRes
 	if err != nil {
 		return result, err
 	}
-	agent, ok := herdr.FindLiveWorker(
+	agent, ok := mux.FindLiveWorker(
 		agents, result.target.manifest.Slug, result.target.manifest.Repo, *result.target.manifest.Worktree,
 	)
 	if !ok {
@@ -824,10 +810,10 @@ func notifyLiveProgramWorker(programSlug, itemID string) (programWorkerNotifyRes
 	}
 	result.agent = agent
 	switch agent.Status {
-	case herdr.StatusWorking, herdr.StatusBlocked:
+	case mux.StatusWorking, mux.StatusBlocked:
 		result.outcome = programWorkerBusy
 		return result, nil
-	case herdr.StatusIdle, herdr.StatusDone:
+	case mux.StatusIdle, mux.StatusDone:
 	default:
 		return result, fmt.Errorf(
 			"notify program worker %q: Herdr status is %q; focus pane %s and verify the agent before retrying",
@@ -835,7 +821,7 @@ func notifyLiveProgramWorker(programSlug, itemID string) (programWorkerNotifyRes
 		)
 	}
 	promptErr := client.PromptAgent(agent.PaneID, "Check your Relay inbox.")
-	if promptErr != nil && !errors.Is(promptErr, herdr.ErrPromptDeliveryUncertain) {
+	if promptErr != nil && !errors.Is(promptErr, mux.ErrPromptDeliveryUncertain) {
 		return result, fmt.Errorf("notify program worker %q in pane %s: %w", itemID, agent.PaneID, promptErr)
 	}
 	for _, messageID := range result.messageIDs {
@@ -857,24 +843,24 @@ func notifyLiveProgramWorker(programSlug, itemID string) (programWorkerNotifyRes
 	return result, nil
 }
 
-func findProgramWorker(programSlug, itemID string) (programWorkerTarget, herdr.Agent, herdrRuntimeClient, error) {
+func findProgramWorker(programSlug, itemID string) (programWorkerTarget, mux.Agent, mux.Client, error) {
 	if _, err := requireHerdrPane("relay program worker focus"); err != nil {
-		return programWorkerTarget{}, herdr.Agent{}, nil, err
+		return programWorkerTarget{}, mux.Agent{}, nil, err
 	}
 	target, err := loadProgramWorkerTarget(programSlug, itemID)
 	if err != nil {
-		return programWorkerTarget{}, herdr.Agent{}, nil, err
+		return programWorkerTarget{}, mux.Agent{}, nil, err
 	}
 	client := newHerdrClient()
 	agents, err := client.Agents()
 	if err != nil {
-		return programWorkerTarget{}, herdr.Agent{}, nil, err
+		return programWorkerTarget{}, mux.Agent{}, nil, err
 	}
-	agent, ok := herdr.FindLiveWorker(
+	agent, ok := mux.FindLiveWorker(
 		agents, target.manifest.Slug, target.manifest.Repo, *target.manifest.Worktree,
 	)
 	if !ok {
-		return programWorkerTarget{}, herdr.Agent{}, nil, fmt.Errorf(
+		return programWorkerTarget{}, mux.Agent{}, nil, fmt.Errorf(
 			"no live Herdr owner found for item %q project %q; run: relay program worker start %s %s",
 			itemID, target.manifest.Slug, programSlug, itemID,
 		)
@@ -980,23 +966,23 @@ func loadProgramWorkerManifest(p program.Program, item program.WorkItem) (projec
 
 // waitForProgramWorker polls Herdr with exponential backoff so a slow agent
 // launch costs a bounded number of `herdr agent list` subprocesses.
-func waitForProgramWorker(client herdrRuntimeClient, manifest project.Manifest) (herdr.Agent, error) {
+func waitForProgramWorker(client mux.Client, manifest project.Manifest) (mux.Agent, error) {
 	deadline := workerNow().Add(workerPollTimeout)
 	interval := workerPollInitialInterval
 	for {
 		agents, err := client.Agents()
 		if err != nil {
-			return herdr.Agent{}, err
+			return mux.Agent{}, err
 		}
 		agent, found, err := singleProgramWorker(agents, manifest)
 		if err != nil {
-			return herdr.Agent{}, err
+			return mux.Agent{}, err
 		}
 		if found {
 			return agent, nil
 		}
 		if !workerNow().Before(deadline) {
-			return herdr.Agent{}, fmt.Errorf(
+			return mux.Agent{}, fmt.Errorf(
 				"timed out waiting for Herdr to recognize worker %q in %s; inspect the new tab and retry",
 				"relay:"+manifest.Slug, filepath.Clean(*manifest.Worktree),
 			)
@@ -1011,22 +997,22 @@ func waitForProgramWorker(client herdrRuntimeClient, manifest project.Manifest) 
 	}
 }
 
-func singleProgramWorker(agents []herdr.Agent, manifest project.Manifest) (herdr.Agent, bool, error) {
+func singleProgramWorker(agents []mux.Agent, manifest project.Manifest) (mux.Agent, bool, error) {
 	worktree := ""
 	if manifest.Worktree != nil {
 		worktree = *manifest.Worktree
 	}
-	matches := herdr.LiveWorkers(agents, manifest.Slug, manifest.Repo, worktree)
+	matches := mux.LiveWorkers(agents, manifest.Slug, manifest.Repo, worktree)
 	switch len(matches) {
 	case 0:
-		return herdr.Agent{}, false, nil
+		return mux.Agent{}, false, nil
 	case 1:
 		return matches[0], true, nil
 	}
-	return herdr.Agent{}, false, duplicateProgramWorkerError(manifest.Slug, matches)
+	return mux.Agent{}, false, duplicateProgramWorkerError(manifest.Slug, matches)
 }
 
-func duplicateProgramWorkerError(slug string, matches []herdr.Agent) error {
+func duplicateProgramWorkerError(slug string, matches []mux.Agent) error {
 	panes := make([]string, 0, len(matches))
 	for _, match := range matches {
 		panes = append(panes, match.PaneID)
@@ -1050,7 +1036,7 @@ func workerTabLabel(item program.WorkItem) string {
 
 func programWorkerResult(
 	target programWorkerTarget,
-	agent herdr.Agent,
+	agent mux.Agent,
 	name string,
 	adopted bool,
 ) programWorkerOutput {

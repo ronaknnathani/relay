@@ -6,7 +6,7 @@ import (
 
 	"github.com/ronaknnathani/relay/internal/agent"
 	"github.com/ronaknnathani/relay/internal/config"
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/project"
 	"github.com/ronaknnathani/relay/internal/ui"
 	"github.com/spf13/cobra"
@@ -81,7 +81,7 @@ func guardManagedHerdrResume(manifest project.Manifest) error {
 	if err != nil {
 		return err
 	}
-	owner, ok := herdr.FindLiveWorker(readiness.Agents, manifest.Slug, manifest.Repo, *manifest.Worktree)
+	owner, ok := mux.FindLiveWorker(readiness.Agents, manifest.Slug, manifest.Repo, *manifest.Worktree)
 	if !ok {
 		return nil
 	}

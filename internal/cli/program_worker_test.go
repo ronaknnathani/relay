@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/ronaknnathani/relay/internal/gitx"
-	"github.com/ronaknnathani/relay/internal/herdr"
 	"github.com/ronaknnathani/relay/internal/mailbox"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/patrollock"
 	"github.com/ronaknnathani/relay/internal/program"
 	"github.com/ronaknnathani/relay/internal/project"
@@ -22,17 +22,17 @@ import (
 )
 
 type fakeHerdrClient struct {
-	agentResponses [][]herdr.Agent
+	agentResponses [][]mux.Agent
 	// agentsHook answers every agent list from live test state, so a test can
 	// model an agent that only appears once Relay has created its project.
-	agentsHook func() ([]herdr.Agent, error)
+	agentsHook func() ([]mux.Agent, error)
 	agentCalls int
 	agentErr   error
-	tabs       []herdr.TabInfo
-	tabsHook   func(string) ([]herdr.TabInfo, error)
+	tabs       []mux.TabInfo
+	tabsHook   func(string) ([]mux.TabInfo, error)
 	tabsErr    error
-	panes      []herdr.Pane
-	panesHook  func(string) ([]herdr.Pane, error)
+	panes      []mux.Pane
+	panesHook  func(string) ([]mux.Pane, error)
 	panesErr   error
 	created    []fakeCreatedTab
 	runPane    []fakePaneCommand
@@ -43,13 +43,13 @@ type fakeHerdrClient struct {
 	prompted        []fakePrompt
 	promptHook      func() error
 	promptErr       error
-	exited          []herdr.SessionIdentity
-	exitHook        func(herdr.SessionIdentity) (herdr.ExitResult, error)
+	exited          []mux.SessionIdentity
+	exitHook        func(mux.SessionIdentity) (mux.ExitResult, error)
 	exitErr         error
 	focused         []string
 	notifications   []fakeNotification
 	notificationErr error
-	tab             herdr.Tab
+	tab             mux.Tab
 	createErr       error
 	closedTabs      []string
 	closedPanes     []string
@@ -84,7 +84,7 @@ type fakePrompt struct {
 	text   string
 }
 
-func (f *fakeHerdrClient) Agents() ([]herdr.Agent, error) {
+func (f *fakeHerdrClient) Agents() ([]mux.Agent, error) {
 	index := f.agentCalls
 	f.agentCalls++
 	if f.agentErr != nil {
@@ -102,24 +102,24 @@ func (f *fakeHerdrClient) Agents() ([]herdr.Agent, error) {
 	return f.agentResponses[index], nil
 }
 
-func (f *fakeHerdrClient) Tabs(workspace string) ([]herdr.TabInfo, error) {
+func (f *fakeHerdrClient) Tabs(workspace string) ([]mux.TabInfo, error) {
 	if f.tabsHook != nil {
 		return f.tabsHook(workspace)
 	}
 	return f.tabs, f.tabsErr
 }
 
-func (f *fakeHerdrClient) Panes(workspace string) ([]herdr.Pane, error) {
+func (f *fakeHerdrClient) Panes(workspace string) ([]mux.Pane, error) {
 	if f.panesHook != nil {
 		return f.panesHook(workspace)
 	}
 	return f.panes, f.panesErr
 }
 
-func (f *fakeHerdrClient) CreateTab(workspace, cwd, label string) (herdr.Tab, error) {
+func (f *fakeHerdrClient) CreateTab(workspace, cwd, label string) (mux.Tab, error) {
 	f.created = append(f.created, fakeCreatedTab{workspace: workspace, cwd: cwd, label: label})
 	if f.createErr != nil {
-		return herdr.Tab{}, f.createErr
+		return mux.Tab{}, f.createErr
 	}
 	tab := f.tab
 	if tab.WorkspaceID == "" {
@@ -162,15 +162,15 @@ func (f *fakeHerdrClient) PromptAgent(target, text string) error {
 	return f.promptErr
 }
 
-func (f *fakeHerdrClient) ExitAgent(identity herdr.SessionIdentity) (herdr.ExitResult, error) {
+func (f *fakeHerdrClient) ExitAgent(identity mux.SessionIdentity) (mux.ExitResult, error) {
 	f.exited = append(f.exited, identity)
 	if f.exitHook != nil {
 		return f.exitHook(identity)
 	}
 	if f.exitErr != nil {
-		return herdr.ExitResult{}, f.exitErr
+		return mux.ExitResult{}, f.exitErr
 	}
-	return herdr.ExitResult{Outcome: herdr.ExitedNow, PaneGone: true}, nil
+	return mux.ExitResult{Outcome: mux.ExitedNow, PaneGone: true}, nil
 }
 
 func (f *fakeHerdrClient) FocusAgent(target string) error {
@@ -352,7 +352,7 @@ func installManagedHerdrFakes(t *testing.T, client *fakeHerdrClient) *fakeHerdrC
 	t.Setenv("HERDR_WORKSPACE_ID", "w7")
 	previousClient := newHerdrClient
 	previousAvailable := herdrAvailable
-	newHerdrClient = func() herdrRuntimeClient { return client }
+	newHerdrClient = func() mux.Client { return client }
 	herdrAvailable = func() bool { return true }
 	t.Cleanup(func() {
 		newHerdrClient = previousClient
@@ -368,7 +368,7 @@ func installWorkerFakes(t *testing.T, client *fakeHerdrClient) {
 	previousNow := workerNow
 	previousSleep := workerSleep
 	now := time.Unix(100, 0)
-	newHerdrClient = func() herdrRuntimeClient { return client }
+	newHerdrClient = func() mux.Client { return client }
 	herdrAvailable = func() bool { return true }
 	workerNow = func() time.Time { return now }
 	workerSleep = func(duration time.Duration) { now = now.Add(duration) }
@@ -384,15 +384,15 @@ func TestProgramWorkerStartCreatesRunsPollsAndRenames(t *testing.T) {
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "w7")
 	p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
-	worker := herdr.Agent{
-		Status: herdr.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
+	worker := mux.Agent{
+		Status: mux.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
 		TerminalTitle: "relay:" + manifest.Slug + " - GitHub Copilot",
 		ForegroundCWD: *manifest.Worktree, NativeSessionID: "session-9",
 	}
 
 	client := &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{nil, nil, {worker}},
-		tab:            herdr.Tab{ID: "w7:t9", RootPaneID: "w7:p9"},
+		agentResponses: [][]mux.Agent{nil, nil, {worker}},
+		tab:            mux.Tab{ID: "w7:t9", RootPaneID: "w7:p9"},
 	}
 	installWorkerFakes(t, client)
 
@@ -417,7 +417,7 @@ func TestProgramWorkerStartCreatesRunsPollsAndRenames(t *testing.T) {
 		Item: item.ID, Project: manifest.Slug, Worktree: *manifest.Worktree,
 		WorkspaceID: "w7", TabID: "w7:t9", PaneID: "w7:p9",
 		WorkerName: "governance-" + item.ID, NativeSessionID: "session-9",
-		Status: herdr.StatusIdle, Adopted: false, FocusCommand: "herdr agent focus w7:p9",
+		Status: mux.StatusIdle, Adopted: false, FocusCommand: "herdr agent focus w7:p9",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("output:\n got: %#v\nwant: %#v", got, want)
@@ -465,12 +465,12 @@ func TestProgramWorkerSecondaryLifecycleAdoptsOneExistingOwner(t *testing.T) {
 	if err := os.MkdirAll(pluginDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	existing := herdr.Agent{
-		Status: herdr.StatusWorking, PaneID: "w2:p4", TabID: "w2:t4", WorkspaceID: "w2",
+	existing := mux.Agent{
+		Status: mux.StatusWorking, PaneID: "w2:p4", TabID: "w2:t4", WorkspaceID: "w2",
 		TerminalTitle: "relay:" + manifest.Slug + " - GitHub Copilot",
 		CWD:           manifest.Repo, ForegroundCWD: pluginDir,
 	}
-	client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{
+	client := &fakeHerdrClient{agentResponses: [][]mux.Agent{
 		{existing}, {existing}, {existing},
 	}}
 	installWorkerFakes(t, client)
@@ -518,14 +518,14 @@ func TestProgramWorkerStartRepairsLegacyDispatchIdentity(t *testing.T) {
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "w7")
 	p, item, manifest := createLegacyWorkerFixture(t, program.ItemDispatched)
-	worker := herdr.Agent{
-		Status: herdr.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
+	worker := mux.Agent{
+		Status: mux.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
 		TerminalTitle: "relay:" + manifest.Slug + " - GitHub Copilot",
 		ForegroundCWD: *manifest.Worktree,
 	}
 	client := &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{nil, nil, {worker}},
-		tab:            herdr.Tab{ID: "w7:t9", RootPaneID: "w7:p9"},
+		agentResponses: [][]mux.Agent{nil, nil, {worker}},
+		tab:            mux.Tab{ID: "w7:t9", RootPaneID: "w7:p9"},
 	}
 	installWorkerFakes(t, client)
 
@@ -560,12 +560,12 @@ func TestProgramWorkerEnsureRepairsLegacyDispatchIdentity(t *testing.T) {
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "w7")
 	p, item, manifest := createLegacyWorkerFixture(t, program.ItemDispatched)
-	worker := herdr.Agent{
-		Status: herdr.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
+	worker := mux.Agent{
+		Status: mux.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
 		TerminalTitle: "relay:" + manifest.Slug + " - GitHub Copilot",
 		ForegroundCWD: *manifest.Worktree,
 	}
-	client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{worker}}}
+	client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{worker}}}
 	installWorkerFakes(t, client)
 
 	out, err := runProgramCommand(t, "worker", "ensure", p.Slug, "--json")
@@ -613,8 +613,8 @@ func TestProgramWorkerStartRejectsLegacyManifestRedirectToVictimWorktree(t *test
 	); err != nil {
 		t.Fatal(err)
 	}
-	client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{{
-		Status: herdr.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
+	client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{{
+		Status: mux.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
 		TerminalTitle: "relay:" + manifest.Slug + " - GitHub Copilot",
 		ForegroundCWD: victimWorktree,
 	}}}}
@@ -790,14 +790,14 @@ func TestProgramWorkerStartShellQuotesProjectSlug(t *testing.T) {
 	if err := program.Save(program.ManifestPath(program.ActiveDir(), p.Slug), p); err != nil {
 		t.Fatal(err)
 	}
-	worker := herdr.Agent{
-		Status: herdr.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
+	worker := mux.Agent{
+		Status: mux.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
 		TerminalTitle: "relay:" + unsafeSlug + " - GitHub Copilot",
 		CWD:           p.Repo, ForegroundCWD: *manifest.Worktree,
 	}
 	client := &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{nil, {worker}},
-		tab:            herdr.Tab{ID: "w7:t9", RootPaneID: "w7:p9"},
+		agentResponses: [][]mux.Agent{nil, {worker}},
+		tab:            mux.Tab{ID: "w7:t9", RootPaneID: "w7:p9"},
 	}
 	installWorkerFakes(t, client)
 
@@ -819,12 +819,12 @@ func TestProgramWorkerStartAdoptsExistingWorkerWithoutCreatingTab(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	existing := herdr.Agent{
-		Status: herdr.StatusWorking, PaneID: "w2:p4", TabID: "w2:t4", WorkspaceID: "w2",
+	existing := mux.Agent{
+		Status: mux.StatusWorking, PaneID: "w2:p4", TabID: "w2:t4", WorkspaceID: "w2",
 		TerminalTitle: "relay:" + manifest.Slug + " - GitHub Copilot",
 		CWD:           manifest.Repo, ForegroundCWD: pluginDir,
 	}
-	client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{existing}}}
+	client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{existing}}}
 	installWorkerFakes(t, client)
 
 	out, err := runProgramCommand(t, "worker", "start", p.Slug, item.ID)
@@ -845,14 +845,14 @@ func TestProgramWorkerEnsureStartsEveryMissingActiveWorker(t *testing.T) {
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "w7")
 	p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
-	worker := herdr.Agent{
-		Status: herdr.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
+	worker := mux.Agent{
+		Status: mux.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
 		TerminalTitle: "relay:" + manifest.Slug + " - GitHub Copilot",
 		ForegroundCWD: *manifest.Worktree,
 	}
 	client := &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{nil, nil, {worker}},
-		tab:            herdr.Tab{ID: "w7:t9", RootPaneID: "w7:p9"},
+		agentResponses: [][]mux.Agent{nil, nil, {worker}},
+		tab:            mux.Tab{ID: "w7:t9", RootPaneID: "w7:p9"},
 	}
 	installWorkerFakes(t, client)
 
@@ -867,7 +867,7 @@ func TestProgramWorkerEnsureStartsEveryMissingActiveWorker(t *testing.T) {
 	wantWorker := programWorkerOutput{
 		Item: item.ID, Project: manifest.Slug, Worktree: *manifest.Worktree,
 		WorkspaceID: "w7", TabID: "w7:t9", PaneID: "w7:p9",
-		WorkerName: "governance-" + item.ID, Status: herdr.StatusIdle,
+		WorkerName: "governance-" + item.ID, Status: mux.StatusIdle,
 		FocusCommand: "herdr agent focus w7:p9",
 	}
 	want := programWorkerEnsureOutput{
@@ -930,18 +930,18 @@ func TestProgramWorkerEnsureStartsManagedWatcherForPRBackedWorker(t *testing.T) 
 	if err := program.Save(program.ManifestPath(program.ActiveDir(), p.Slug), p); err != nil {
 		t.Fatal(err)
 	}
-	worker := herdr.Agent{
-		Status: herdr.StatusWorking, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
+	worker := mux.Agent{
+		Status: mux.StatusWorking, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
 		TerminalTitle: "relay:" + manifest.Slug + " - GitHub Copilot",
 		ForegroundCWD: *manifest.Worktree,
 	}
 	client := &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{worker}, {worker}},
-		tabs: []herdr.TabInfo{
+		agentResponses: [][]mux.Agent{{worker}, {worker}},
+		tabs: []mux.TabInfo{
 			{ID: "watch-tab", WorkspaceID: "w7", Label: "relay-pr-watch:" + manifest.Slug, PaneCount: 1},
 			{ID: "watch-duplicate", WorkspaceID: "w7", Label: "relay-pr-watch:" + manifest.Slug, PaneCount: 1},
 		},
-		panes: []herdr.Pane{
+		panes: []mux.Pane{
 			{ID: "watch-pane", TabID: "watch-tab", WorkspaceID: "w7", TerminalID: "watch-term"},
 			{ID: "watch-duplicate-pane", TabID: "watch-duplicate", WorkspaceID: "w7", TerminalID: "duplicate-term"},
 		},
@@ -1009,26 +1009,26 @@ func TestProgramWorkerEnsureWaitsForTheNewWorkerTitleBeforeStartingItsWatcher(t 
 		t.Fatal(err)
 	}
 
-	untitled := herdr.Agent{
-		Status: herdr.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
+	untitled := mux.Agent{
+		Status: mux.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
 		ForegroundCWD: *manifest.Worktree,
 	}
 	titled := untitled
 	titled.TerminalTitle = "relay:" + manifest.Slug + " - GitHub Copilot"
-	client := &fakeHerdrClient{tab: herdr.Tab{
+	client := &fakeHerdrClient{tab: mux.Tab{
 		ID: "watch-tab", RootPaneID: "watch-pane", TerminalID: "watch-term",
 	}}
 	agentCalls := 0
-	client.agentsHook = func() ([]herdr.Agent, error) {
+	client.agentsHook = func() ([]mux.Agent, error) {
 		agentCalls++
 		switch {
 		case agentCalls <= 2:
 			return nil, nil
 		case agentCalls <= 4:
 			// Discovered by worktree while the agent is still booting.
-			return []herdr.Agent{untitled}, nil
+			return []mux.Agent{untitled}, nil
 		default:
-			return []herdr.Agent{titled}, nil
+			return []mux.Agent{titled}, nil
 		}
 	}
 	installWorkerFakes(t, client)
@@ -1067,14 +1067,14 @@ func TestProgramWorkerEnsureWaitsForTheNewWorkerTitleBeforeStartingItsWatcher(t 
 // the owner wait reports it on the first observation.
 func TestWaitForProgramWorkerOwnerFailsImmediatelyOnDuplicateOwners(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{
+	client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{
 		{TerminalTitle: "relay:child", PaneID: "w7:p1"},
 		{TerminalTitle: "relay:child", PaneID: "w7:p2"},
 	}}}
 	installWorkerFakes(t, client)
 
 	err := waitForProgramWorkerOwner(client, "child", "")
-	var duplicate *herdr.DuplicateProjectOwnerError
+	var duplicate *mux.DuplicateProjectOwnerError
 	if !errors.As(err, &duplicate) {
 		t.Fatalf("error = %v, want a duplicate project owner error", err)
 	}
@@ -1096,22 +1096,22 @@ func TestProgramWorkerEnsureReportsWatcherOutcomesInReadableOutput(t *testing.T)
 		t.Fatal(err)
 	}
 
-	worker := herdr.Agent{
-		Status: herdr.StatusWorking, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
+	worker := mux.Agent{
+		Status: mux.StatusWorking, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
 		TerminalTitle: "relay:" + manifest.Slug + " - GitHub Copilot",
 		ForegroundCWD: *manifest.Worktree,
 	}
 	client := &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{worker}},
-		tabs: []herdr.TabInfo{
+		agentResponses: [][]mux.Agent{{worker}},
+		tabs: []mux.TabInfo{
 			{ID: "watch-tab", WorkspaceID: "w7", Label: "relay-pr-watch:" + manifest.Slug, PaneCount: 1},
 			{ID: "watch-duplicate", WorkspaceID: "w7", Label: "relay-pr-watch:" + manifest.Slug, PaneCount: 1},
 			{
 				ID: "watch-live", WorkspaceID: "w7", Label: "relay-pr-watch:" + manifest.Slug,
-				PaneCount: 1, Status: herdr.StatusWorking,
+				PaneCount: 1, Status: mux.StatusWorking,
 			},
 		},
-		panes: []herdr.Pane{
+		panes: []mux.Pane{
 			{ID: "watch-pane", TabID: "watch-tab", WorkspaceID: "w7", TerminalID: "watch-term"},
 			{ID: "watch-duplicate-pane", TabID: "watch-duplicate", WorkspaceID: "w7", TerminalID: "duplicate-term"},
 			{ID: "watch-live-pane", TabID: "watch-live", WorkspaceID: "w7", TerminalID: "live-term"},
@@ -1154,12 +1154,12 @@ func TestProgramWorkerListReportsLiveRuntimeWithoutWritingState(t *testing.T) {
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "w7")
 	p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
-	live := herdr.Agent{
-		Status: herdr.StatusBlocked, PaneID: "w7:p3", TabID: "w7:t3", WorkspaceID: "w7",
+	live := mux.Agent{
+		Status: mux.StatusBlocked, PaneID: "w7:p3", TabID: "w7:t3", WorkspaceID: "w7",
 		TerminalTitle: "relay:" + manifest.Slug + " - GitHub Copilot",
 		ForegroundCWD: *manifest.Worktree, NativeSessionID: "native-3",
 	}
-	client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{live}}}
+	client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{live}}}
 	installWorkerFakes(t, client)
 	before, err := os.ReadFile(program.ManifestPath(program.ActiveDir(), p.Slug))
 	if err != nil {
@@ -1179,7 +1179,7 @@ func TestProgramWorkerListReportsLiveRuntimeWithoutWritingState(t *testing.T) {
 			Item: item.ID, ItemStatus: program.ItemDispatched, Project: manifest.Slug,
 			Worktree: *manifest.Worktree, WorkerName: "governance-" + item.ID,
 			WorkspaceID: "w7", TabID: "w7:t3", PaneID: "w7:p3",
-			NativeSessionID: "native-3", Status: herdr.StatusBlocked, Live: true,
+			NativeSessionID: "native-3", Status: mux.StatusBlocked, Live: true,
 		}},
 		Warnings: []programItemWarning{},
 	}
@@ -1199,7 +1199,7 @@ func TestProgramWorkerListReportsNotRunningWithoutRuntimeIDs(t *testing.T) {
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "w7")
 	p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
-	client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{nil}}
+	client := &fakeHerdrClient{agentResponses: [][]mux.Agent{nil}}
 	installWorkerFakes(t, client)
 
 	out, err := runProgramCommand(t, "worker", "list", p.Slug, "--json")
@@ -1320,12 +1320,12 @@ func TestProgramWorkerFocusTargetsLiveOwner(t *testing.T) {
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "w7")
 	p, item, manifest := createWorkerFixture(t, program.ItemBlocked)
-	live := herdr.Agent{
-		Status: herdr.StatusDone, PaneID: "w7:p5", TabID: "w7:t5", WorkspaceID: "w7",
+	live := mux.Agent{
+		Status: mux.StatusDone, PaneID: "w7:p5", TabID: "w7:t5", WorkspaceID: "w7",
 		TerminalTitle: "relay:" + manifest.Slug + " - GitHub Copilot",
 		ForegroundCWD: *manifest.Worktree,
 	}
-	client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{live}}}
+	client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{live}}}
 	installWorkerFakes(t, client)
 
 	if _, err := runProgramCommand(t, "worker", "focus", p.Slug, item.ID); err != nil {
@@ -1352,12 +1352,12 @@ func TestProgramWorkerNotifyPromptsOnceForNewInbox(t *testing.T) {
 		}
 		messages = append(messages, message)
 	}
-	live := herdr.Agent{
-		Status: herdr.StatusIdle, PaneID: "w7:p5", TabID: "w7:t5", WorkspaceID: "w7",
+	live := mux.Agent{
+		Status: mux.StatusIdle, PaneID: "w7:p5", TabID: "w7:t5", WorkspaceID: "w7",
 		TerminalTitle: "relay:" + manifest.Slug,
 		ForegroundCWD: *manifest.Worktree,
 	}
-	client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{live}, {live}}}
+	client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{live}, {live}}}
 	installWorkerFakes(t, client)
 
 	first, err := runProgramCommand(t, "worker", "notify", p.Slug, item.ID)
@@ -1419,8 +1419,8 @@ func TestProgramWorkerNotifyPromptsDoneWorker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{{
-		Status: herdr.StatusDone, PaneID: "w7:p5", TerminalTitle: "relay:" + manifest.Slug,
+	client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{{
+		Status: mux.StatusDone, PaneID: "w7:p5", TerminalTitle: "relay:" + manifest.Slug,
 		ForegroundCWD: *manifest.Worktree,
 	}}}}
 	installWorkerFakes(t, client)
@@ -1441,7 +1441,7 @@ func TestProgramWorkerNotifyPromptsDoneWorker(t *testing.T) {
 }
 
 func TestProgramWorkerNotifyWaitsForBusyWorker(t *testing.T) {
-	for _, status := range []herdr.Status{herdr.StatusWorking, herdr.StatusBlocked} {
+	for _, status := range []mux.Status{mux.StatusWorking, mux.StatusBlocked} {
 		t.Run(string(status), func(t *testing.T) {
 			t.Setenv("HERDR_ENV", "1")
 			t.Setenv("HERDR_WORKSPACE_ID", "w7")
@@ -1454,13 +1454,13 @@ func TestProgramWorkerNotifyWaitsForBusyWorker(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			busy := herdr.Agent{
+			busy := mux.Agent{
 				Status: status, PaneID: "w7:p5", TerminalTitle: "relay:" + manifest.Slug,
 				ForegroundCWD: *manifest.Worktree,
 			}
 			idle := busy
-			idle.Status = herdr.StatusIdle
-			client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{busy}, {idle}}}
+			idle.Status = mux.StatusIdle
+			client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{busy}, {idle}}}
 			installWorkerFakes(t, client)
 
 			first, err := runProgramCommand(t, "worker", "notify", p.Slug, item.ID)
@@ -1511,13 +1511,13 @@ func TestProgramWorkerNotifyReportsMarkerFailureAfterPrompt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	live := herdr.Agent{
-		Status: herdr.StatusIdle, PaneID: "w7:p5", TerminalTitle: "relay:" + manifest.Slug,
+	live := mux.Agent{
+		Status: mux.StatusIdle, PaneID: "w7:p5", TerminalTitle: "relay:" + manifest.Slug,
 		ForegroundCWD: *manifest.Worktree,
 	}
 	notifiedDir := filepath.Join(messageProjectDir(manifest), "mail", "notified")
 	client := &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{live}},
+		agentResponses: [][]mux.Agent{{live}},
 		promptHook: func() error {
 			if err := os.Remove(notifiedDir); err != nil {
 				return err
@@ -1549,13 +1549,13 @@ func TestProgramWorkerNotifySuppressesRetryAfterUncertainPrompt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	live := herdr.Agent{
-		Status: herdr.StatusIdle, PaneID: "w7:p5", TerminalTitle: "relay:" + manifest.Slug,
+	live := mux.Agent{
+		Status: mux.StatusIdle, PaneID: "w7:p5", TerminalTitle: "relay:" + manifest.Slug,
 		ForegroundCWD: *manifest.Worktree,
 	}
 	client := &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{live}},
-		promptErr:      herdr.ErrPromptDeliveryUncertain,
+		agentResponses: [][]mux.Agent{{live}},
+		promptErr:      mux.ErrPromptDeliveryUncertain,
 	}
 	installWorkerFakes(t, client)
 
@@ -1661,7 +1661,7 @@ func TestProgramWorkerFailuresAreActionable(t *testing.T) {
 		t.Setenv("HERDR_ENV", "1")
 		t.Setenv("HERDR_WORKSPACE_ID", "w7")
 		p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
-		client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{
+		client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{
 			{
 				PaneID:        "wrong-title",
 				TerminalTitle: "relay:other",
@@ -1684,8 +1684,8 @@ func TestProgramWorkerFailuresAreActionable(t *testing.T) {
 		t.Setenv("HERDR_WORKSPACE_ID", "w7")
 		p, item, _ := createWorkerFixture(t, program.ItemDispatched)
 		client := &fakeHerdrClient{
-			agentResponses: [][]herdr.Agent{nil},
-			tab:            herdr.Tab{ID: "w7:t8", RootPaneID: "w7:p8"},
+			agentResponses: [][]mux.Agent{nil},
+			tab:            mux.Tab{ID: "w7:t8", RootPaneID: "w7:p8"},
 		}
 		installWorkerFakes(t, client)
 
@@ -1709,8 +1709,8 @@ func TestProgramWorkerFailuresAreActionable(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{{
-			Status: herdr.StatusUnknown, PaneID: "w7:p6",
+		client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{{
+			Status: mux.StatusUnknown, PaneID: "w7:p6",
 			TerminalTitle: "relay:" + manifest.Slug, ForegroundCWD: *manifest.Worktree,
 		}}}}
 		installWorkerFakes(t, client)
@@ -1727,13 +1727,13 @@ func TestProgramWorkerFailuresAreActionable(t *testing.T) {
 
 func TestProgramWorkerStartSerializesConcurrentStarts(t *testing.T) {
 	p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
-	worker := herdr.Agent{
-		Status: herdr.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
+	worker := mux.Agent{
+		Status: mux.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
 		TerminalTitle: "relay:" + manifest.Slug + " - GitHub Copilot",
 		ForegroundCWD: *manifest.Worktree,
 	}
 	client := &lockstepHerdrClient{
-		tab:       herdr.Tab{ID: "w7:t9", RootPaneID: "w7:p9"},
+		tab:       mux.Tab{ID: "w7:t9", RootPaneID: "w7:p9"},
 		recognize: worker,
 		// Tab creation is slow enough that an unserialized second start would
 		// reach discovery before Herdr recognizes the first worker.
@@ -1742,7 +1742,7 @@ func TestProgramWorkerStartSerializesConcurrentStarts(t *testing.T) {
 	installWorkerFakes(t, client.asFake())
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "w7")
-	newHerdrClient = func() herdrRuntimeClient { return client }
+	newHerdrClient = func() mux.Client { return client }
 	workerSleep = func(time.Duration) {}
 
 	const starts = 4
@@ -2057,8 +2057,8 @@ func TestWorkerPollBacksOffToBoundedCalls(t *testing.T) {
 // created it finished, so concurrent starts must serialize to stay correct.
 type lockstepHerdrClient struct {
 	mu          sync.Mutex
-	tab         herdr.Tab
-	recognize   herdr.Agent
+	tab         mux.Tab
+	recognize   mux.Agent
 	live        bool
 	creates     int
 	runs        int
@@ -2072,20 +2072,20 @@ func (c *lockstepHerdrClient) CloseTab(string) error { return nil }
 
 func (c *lockstepHerdrClient) ClosePane(string) error { return nil }
 
-func (c *lockstepHerdrClient) Tabs(string) ([]herdr.TabInfo, error) { return nil, nil }
+func (c *lockstepHerdrClient) Tabs(string) ([]mux.TabInfo, error) { return nil, nil }
 
-func (c *lockstepHerdrClient) Panes(string) ([]herdr.Pane, error) { return nil, nil }
+func (c *lockstepHerdrClient) Panes(string) ([]mux.Pane, error) { return nil, nil }
 
-func (c *lockstepHerdrClient) Agents() ([]herdr.Agent, error) {
+func (c *lockstepHerdrClient) Agents() ([]mux.Agent, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.live {
 		return nil, nil
 	}
-	return []herdr.Agent{c.recognize}, nil
+	return []mux.Agent{c.recognize}, nil
 }
 
-func (c *lockstepHerdrClient) CreateTab(string, string, string) (herdr.Tab, error) {
+func (c *lockstepHerdrClient) CreateTab(string, string, string) (mux.Tab, error) {
 	c.mu.Lock()
 	c.creates++
 	delay := c.createDelay
@@ -2111,8 +2111,8 @@ func (c *lockstepHerdrClient) RenameAgent(string, string) error {
 
 func (c *lockstepHerdrClient) PromptAgent(string, string) error { return nil }
 
-func (c *lockstepHerdrClient) ExitAgent(herdr.SessionIdentity) (herdr.ExitResult, error) {
-	return herdr.ExitResult{}, errors.New("lockstep client does not exit agents")
+func (c *lockstepHerdrClient) ExitAgent(mux.SessionIdentity) (mux.ExitResult, error) {
+	return mux.ExitResult{}, errors.New("lockstep client does not exit agents")
 }
 
 func (c *lockstepHerdrClient) FocusAgent(string) error { return nil }
@@ -2141,13 +2141,13 @@ func TestProgramWorkerStartRejectsDuplicateWorktreeOwners(t *testing.T) {
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "w7")
 	p, item, manifest := createWorkerFixture(t, program.ItemDispatched)
-	first := herdr.Agent{
-		Status: herdr.StatusIdle, PaneID: "w7:p1", TabID: "w7:t1", WorkspaceID: "w7",
+	first := mux.Agent{
+		Status: mux.StatusIdle, PaneID: "w7:p1", TabID: "w7:t1", WorkspaceID: "w7",
 		TerminalTitle: "relay:" + manifest.Slug, ForegroundCWD: *manifest.Worktree,
 	}
 	second := first
 	second.PaneID, second.TabID = "w7:p2", "w7:t2"
-	client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{first, second}}}
+	client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{first, second}}}
 	installWorkerFakes(t, client)
 
 	_, err := runProgramCommand(t, "worker", "start", p.Slug, item.ID, "--json")
@@ -2174,15 +2174,15 @@ func TestProgramWorkerEnsureWaitsForAnAdoptedWorkerTitle(t *testing.T) {
 	if err := program.Save(program.ManifestPath(program.ActiveDir(), p.Slug), p); err != nil {
 		t.Fatal(err)
 	}
-	untitled := herdr.Agent{
-		Status: herdr.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
+	untitled := mux.Agent{
+		Status: mux.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
 		ForegroundCWD: *manifest.Worktree,
 	}
 	titled := untitled
 	titled.TerminalTitle = "relay:" + manifest.Slug
 	client := &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{untitled}, {untitled}, {titled}, {titled}},
-		tab: herdr.Tab{
+		agentResponses: [][]mux.Agent{{untitled}, {untitled}, {titled}, {titled}},
+		tab: mux.Tab{
 			ID: "watch-tab", RootPaneID: "watch-pane", WorkspaceID: "w7", TerminalID: "watch-term",
 		},
 	}
@@ -2222,11 +2222,11 @@ func TestProgramWorkerEnsureTimesOutWhenAdoptedWorkerNeverGetsExactTitle(t *test
 	if err := program.Save(program.ManifestPath(program.ActiveDir(), p.Slug), p); err != nil {
 		t.Fatal(err)
 	}
-	untitled := herdr.Agent{
-		Status: herdr.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
+	untitled := mux.Agent{
+		Status: mux.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
 		ForegroundCWD: *manifest.Worktree,
 	}
-	client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{untitled}}}
+	client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{untitled}}}
 	installWorkerFakes(t, client)
 	installPRWatchFakes(t, client)
 
@@ -2265,13 +2265,13 @@ func TestProgramWorkerEnsureRejectsDuplicateWorktreeOwnersWithAndWithoutPR(t *te
 					t.Fatal(err)
 				}
 			}
-			first := herdr.Agent{
-				Status: herdr.StatusIdle, PaneID: "w7:p1", TabID: "w7:t1", WorkspaceID: "w7",
+			first := mux.Agent{
+				Status: mux.StatusIdle, PaneID: "w7:p1", TabID: "w7:t1", WorkspaceID: "w7",
 				TerminalTitle: "relay:" + manifest.Slug, ForegroundCWD: *manifest.Worktree,
 			}
 			second := first
 			second.PaneID, second.TabID = "w7:p2", "w7:t2"
-			client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{first, second}}}
+			client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{first, second}}}
 			installWorkerFakes(t, client)
 			installPRWatchFakes(t, client)
 
@@ -2311,11 +2311,11 @@ func TestProgramWorkerEnsureSurfacesWatcherInAnotherWorkspace(t *testing.T) {
 	if err := program.Save(program.ManifestPath(program.ActiveDir(), p.Slug), p); err != nil {
 		t.Fatal(err)
 	}
-	worker := herdr.Agent{
-		Status: herdr.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
+	worker := mux.Agent{
+		Status: mux.StatusIdle, PaneID: "w7:p9", TabID: "w7:t9", WorkspaceID: "w7",
 		TerminalTitle: "relay:" + manifest.Slug, ForegroundCWD: *manifest.Worktree,
 	}
-	client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{worker}}}
+	client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{worker}}}
 	installWorkerFakes(t, client)
 	installPRWatchFakes(t, client)
 	prWatchIsRunning = func(string) (bool, error) { return true, nil }

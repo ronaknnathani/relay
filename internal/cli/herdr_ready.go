@@ -4,18 +4,19 @@ import (
 	"fmt"
 
 	"github.com/ronaknnathani/relay/internal/agent"
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
+	"github.com/ronaknnathani/relay/internal/mux/backend"
 )
 
 // Managed Relay programs and managed child sessions run only under Herdr.
 // requireHerdrRuntime is the single readiness gate every managed entry point
 // calls before it creates, resumes, dispatches, or observes managed work.
-func requireHerdrRuntime(command string, topology bool) (herdr.Readiness, error) {
-	return herdr.Require(herdr.Requirement{
+func requireHerdrRuntime(command string, topology bool) (mux.Readiness, error) {
+	return backend.Require(mux.Requirement{
 		Command:   command,
 		Topology:  topology,
 		Available: herdrAvailable,
-		Agents:    func() ([]herdr.Agent, error) { return newHerdrClient().Agents() },
+		Agents:    func() ([]mux.Agent, error) { return newHerdrClient().Agents() },
 	})
 }
 
@@ -40,7 +41,7 @@ func requireManagedAgent(agentName, subject string) error {
 // requireHerdrPane verifies the Herdr binary and the owning Herdr pane without
 // contacting the Herdr server, so commands can fail early before taking locks.
 func requireHerdrPane(command string) (string, error) {
-	return herdr.RequireContext(herdr.Requirement{
+	return backend.RequireContext(mux.Requirement{
 		Command:   command,
 		Topology:  true,
 		Available: herdrAvailable,
@@ -48,9 +49,9 @@ func requireHerdrPane(command string) (string, error) {
 }
 
 // requireManagedHerdr runs both managed-session gates in one place.
-func requireManagedHerdr(command, agentName, subject string, topology bool) (herdr.Readiness, error) {
+func requireManagedHerdr(command, agentName, subject string, topology bool) (mux.Readiness, error) {
 	if err := requireManagedAgent(agentName, subject); err != nil {
-		return herdr.Readiness{}, err
+		return mux.Readiness{}, err
 	}
 	return requireHerdrRuntime(command, topology)
 }

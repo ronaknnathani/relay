@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 )
 
 // fakeOwnerClient answers agent lookups from a fixed list and records prompts.
@@ -15,14 +15,14 @@ import (
 // goroutine while the test inspects and reconfigures it.
 type fakeOwnerClient struct {
 	mu        sync.Mutex
-	agents    []herdr.Agent
+	agents    []mux.Agent
 	agentsErr error
 	promptErr error
 	prompts   []string
 	targets   []string
 }
 
-func (f *fakeOwnerClient) Agents() ([]herdr.Agent, error) {
+func (f *fakeOwnerClient) Agents() ([]mux.Agent, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.agentsErr != nil {
@@ -39,7 +39,7 @@ func (f *fakeOwnerClient) PromptAgent(target, text string) error {
 	return f.promptErr
 }
 
-func (f *fakeOwnerClient) setAgents(agents []herdr.Agent) {
+func (f *fakeOwnerClient) setAgents(agents []mux.Agent) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.agents = agents
@@ -59,8 +59,8 @@ func (f *fakeOwnerClient) promptTexts() []string {
 	return append([]string(nil), f.prompts...)
 }
 
-func liveAgent(title, pane string, status herdr.Status) herdr.Agent {
-	return herdr.Agent{TerminalTitle: title, PaneID: pane, Status: status, StateChangeSeq: 1}
+func liveAgent(title, pane string, status mux.Status) mux.Agent {
+	return mux.Agent{TerminalTitle: title, PaneID: pane, Status: status, StateChangeSeq: 1}
 }
 
 func TestOwnerSlugRouting(t *testing.T) {
@@ -99,11 +99,11 @@ func TestOwnerSlugRouting(t *testing.T) {
 }
 
 func TestFindLiveProjectOwnerMatchesExactIdentities(t *testing.T) {
-	agents := []herdr.Agent{
-		liveAgent("relay:foo-bar", "pane-other", herdr.StatusIdle),
-		liveAgent("relay:foo - deliver-pr", "pane-owner", herdr.StatusIdle),
+	agents := []mux.Agent{
+		liveAgent("relay:foo-bar", "pane-other", mux.StatusIdle),
+		liveAgent("relay:foo - deliver-pr", "pane-owner", mux.StatusIdle),
 	}
-	owner, err := herdr.FindLiveProjectOwner(agents, "foo")
+	owner, err := mux.FindLiveProjectOwner(agents, "foo")
 	if err != nil {
 		t.Fatalf("FindLiveProjectOwner: %v", err)
 	}
@@ -111,14 +111,14 @@ func TestFindLiveProjectOwnerMatchesExactIdentities(t *testing.T) {
 		t.Errorf("owner pane = %q, want pane-owner", owner.PaneID)
 	}
 
-	if _, err := herdr.FindLiveProjectOwner(agents, "missing"); !errors.Is(err, herdr.ErrNoLiveProjectOwner) {
+	if _, err := mux.FindLiveProjectOwner(agents, "missing"); !errors.Is(err, mux.ErrNoLiveProjectOwner) {
 		t.Errorf("missing owner = %v, want ErrNoLiveProjectOwner", err)
 	}
 
-	duplicated := append(append([]herdr.Agent{}, agents...),
-		liveAgent("relay:foo", "pane-duplicate", herdr.StatusIdle))
-	_, err = herdr.FindLiveProjectOwner(duplicated, "foo")
-	var duplicate *herdr.DuplicateProjectOwnerError
+	duplicated := append(append([]mux.Agent{}, agents...),
+		liveAgent("relay:foo", "pane-duplicate", mux.StatusIdle))
+	_, err = mux.FindLiveProjectOwner(duplicated, "foo")
+	var duplicate *mux.DuplicateProjectOwnerError
 	if !errors.As(err, &duplicate) {
 		t.Fatalf("duplicate owner = %v, want *DuplicateProjectOwnerError", err)
 	}
@@ -128,9 +128,9 @@ func TestFindLiveProjectOwnerMatchesExactIdentities(t *testing.T) {
 }
 
 func TestWakePromptsTheExactOwnerPane(t *testing.T) {
-	client := &fakeOwnerClient{agents: []herdr.Agent{
-		liveAgent("relay:other", "pane-other", herdr.StatusIdle),
-		liveAgent("relay:demo", "pane-demo", herdr.StatusIdle),
+	client := &fakeOwnerClient{agents: []mux.Agent{
+		liveAgent("relay:other", "pane-other", mux.StatusIdle),
+		liveAgent("relay:demo", "pane-demo", mux.StatusIdle),
 	}}
 	fingerprint := Fingerprint([]Item{{Key: "comment:1:t0"}})
 
@@ -148,9 +148,9 @@ func TestWakePromptsTheExactOwnerPane(t *testing.T) {
 }
 
 func TestWakeWakesTheStackOrchestratorNotTheProject(t *testing.T) {
-	client := &fakeOwnerClient{agents: []herdr.Agent{
-		liveAgent("relay:demo", "pane-demo", herdr.StatusIdle),
-		liveAgent("relay:stack-run", "pane-stack", herdr.StatusIdle),
+	client := &fakeOwnerClient{agents: []mux.Agent{
+		liveAgent("relay:demo", "pane-demo", mux.StatusIdle),
+		liveAgent("relay:stack-run", "pane-stack", mux.StatusIdle),
 	}}
 	outcome := Wake(client, "stack-run", "demo", Fingerprint([]Item{{Key: "stack-front-merged:1:head"}}))
 	if outcome.Kind != WakeDelivered || outcome.PaneID != "pane-stack" {
@@ -169,19 +169,19 @@ func TestWakeReportsMissingDuplicateAndBusyOwners(t *testing.T) {
 		t.Errorf("missing outcome = %+v, want owner-missing", missing)
 	}
 
-	duplicated := Wake(&fakeOwnerClient{agents: []herdr.Agent{
-		liveAgent("relay:demo", "pane-a", herdr.StatusIdle),
-		liveAgent("relay:demo", "pane-b", herdr.StatusIdle),
+	duplicated := Wake(&fakeOwnerClient{agents: []mux.Agent{
+		liveAgent("relay:demo", "pane-a", mux.StatusIdle),
+		liveAgent("relay:demo", "pane-b", mux.StatusIdle),
 	}}, "demo", "demo", fingerprint)
 	if duplicated.Kind != WakeOwnerDuplicated || len(duplicated.Panes) != 2 {
 		t.Errorf("duplicate outcome = %+v, want owner-duplicated with both panes", duplicated)
 	}
 
-	busyClient := &fakeOwnerClient{agents: []herdr.Agent{
-		liveAgent("relay:demo", "pane-demo", herdr.StatusWorking),
+	busyClient := &fakeOwnerClient{agents: []mux.Agent{
+		liveAgent("relay:demo", "pane-demo", mux.StatusWorking),
 	}}
 	busy := Wake(busyClient, "demo", "demo", fingerprint)
-	if busy.Kind != WakeOwnerBusy || busy.Status != herdr.StatusWorking {
+	if busy.Kind != WakeOwnerBusy || busy.Status != mux.StatusWorking {
 		t.Errorf("busy outcome = %+v, want owner-busy", busy)
 	}
 	if len(busyClient.prompts) != 0 {
@@ -191,7 +191,7 @@ func TestWakeReportsMissingDuplicateAndBusyOwners(t *testing.T) {
 
 func TestWakeReportsFailedAndUncertainDelivery(t *testing.T) {
 	fingerprint := Fingerprint([]Item{{Key: "comment:1:t0"}})
-	agents := []herdr.Agent{liveAgent("relay:demo", "pane-demo", herdr.StatusIdle)}
+	agents := []mux.Agent{liveAgent("relay:demo", "pane-demo", mux.StatusIdle)}
 
 	failed := Wake(&fakeOwnerClient{agents: agents, promptErr: errors.New("pane vanished")},
 		"demo", "demo", fingerprint)
@@ -201,7 +201,7 @@ func TestWakeReportsFailedAndUncertainDelivery(t *testing.T) {
 
 	uncertain := Wake(&fakeOwnerClient{
 		agents:    agents,
-		promptErr: fmt.Errorf("%w: staged", herdr.ErrPromptDeliveryUncertain),
+		promptErr: fmt.Errorf("%w: staged", mux.ErrPromptDeliveryUncertain),
 	}, "demo", "demo", fingerprint)
 	if uncertain.Kind != WakeUncertain {
 		t.Errorf("uncertain outcome = %+v, want uncertain", uncertain)

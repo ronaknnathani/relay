@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"github.com/ronaknnathani/relay/internal/agent"
-	"github.com/ronaknnathani/relay/internal/herdr"
 	"github.com/ronaknnathani/relay/internal/mailbox"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/patrollock"
 	"github.com/ronaknnathani/relay/internal/program"
 	"github.com/ronaknnathani/relay/internal/project"
@@ -46,12 +46,12 @@ var childArtifactNames = []string{
 
 // AgentLister loads live Herdr agents.
 type AgentLister interface {
-	Agents() ([]herdr.Agent, error)
+	Agents() ([]mux.Agent, error)
 }
 
 // AgentSnapshot carries worker data together with cache provenance.
 type AgentSnapshot struct {
-	Agents      []herdr.Agent
+	Agents      []mux.Agent
 	Stale       bool
 	FetchedAt   string
 	StaleReason string
@@ -160,7 +160,7 @@ func Build(slug string, options Options) (Snapshot, error) {
 		displayIdentity(p.Title, artifactBody(snapshot.ProgramArtifacts, "goal.md"))
 	snapshot.OpenDecisions, snapshot.ResolvedDecisions = decisionLists(observed.Decisions)
 
-	var agents []herdr.Agent
+	var agents []mux.Agent
 	var agentSnapshot AgentSnapshot
 	var agentsErr error
 	if agentsResult != nil {
@@ -631,7 +631,7 @@ func buildItems(
 	includeArtifacts bool,
 	github Fetcher,
 	prefetched map[PullRequestKey]memoResult,
-	agents []herdr.Agent,
+	agents []mux.Agent,
 	agentSnapshot AgentSnapshot,
 	agentsErr error,
 	snapshot *Snapshot,
@@ -706,7 +706,7 @@ func buildItem(
 	includeArtifacts bool,
 	github Fetcher,
 	prefetched map[PullRequestKey]memoResult,
-	agents []herdr.Agent,
+	agents []mux.Agent,
 	agentSnapshot AgentSnapshot,
 	agentsErr error,
 	snapshot *Snapshot,
@@ -789,7 +789,7 @@ func buildItem(
 		if manifest.Worktree != nil {
 			worktree = *manifest.Worktree
 		}
-		if agent, ok := herdr.FindLiveWorker(agents, manifest.Slug, manifest.Repo, worktree); ok {
+		if agent, ok := mux.FindLiveWorker(agents, manifest.Slug, manifest.Repo, worktree); ok {
 			dto.Worker = workerDTO(agent, agentSnapshot)
 		}
 	} else if item.PRRef != "" {
@@ -1050,7 +1050,7 @@ func pullRequestFromRef(ref string) *PullRequestDTO {
 	return result
 }
 
-func workerDTO(agent herdr.Agent, provenance AgentSnapshot) *WorkerDTO {
+func workerDTO(agent mux.Agent, provenance AgentSnapshot) *WorkerDTO {
 	return &WorkerDTO{
 		Status: string(agent.Status), PaneID: agent.PaneID, TabID: agent.TabID,
 		WorkspaceID: agent.WorkspaceID, TerminalTitle: agent.TerminalTitle,

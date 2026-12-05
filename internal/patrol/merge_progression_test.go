@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/program"
 	"github.com/ronaknnathani/relay/internal/programview"
 	"github.com/ronaknnathani/relay/internal/project"
@@ -43,9 +43,9 @@ func TestMergedPullRequestUnlocksDependentWorkAndWakesTheLiveTL(t *testing.T) {
 	ticker := &fakeTicker{channel: make(chan time.Time, 4)}
 	out, errOut := &syncBuffer{}, &syncBuffer{}
 	runner := &recordingTurnRunner{}
-	tl := []herdr.Agent{{
+	tl := []mux.Agent{{
 		PaneID: "pTL", TerminalTitle: "relay:program:" + p.Slug + " - GitHub Copilot",
-		Status: herdr.StatusIdle, NativeSessionID: "existing-session",
+		Status: mux.StatusIdle, NativeSessionID: "existing-session",
 	}}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -57,7 +57,7 @@ func TestMergedPullRequestUnlocksDependentWorkAndWakesTheLiveTL(t *testing.T) {
 				options.PRIndex = mergedPRIndex{state: programview.PRStateMerged}
 				return programview.Build(slug, options)
 			},
-			Agents: patrolAgentListerFunc(func() ([]herdr.Agent, error) { return tl, nil }),
+			Agents: patrolAgentListerFunc(func() ([]mux.Agent, error) { return tl, nil }),
 			Turns:  runner,
 			Out:    out, Err: errOut, Location: testDisplayZone,
 		})
@@ -151,15 +151,15 @@ func TestOpenPullRequestLeavesDependentWorkBlockedAndTheTLAsleep(t *testing.T) {
 				options.PRIndex = mergedPRIndex{state: programview.PRStateOpen}
 				return programview.Build(slug, options)
 			},
-			Agents: patrolAgentListerFunc(func() ([]herdr.Agent, error) {
-				return []herdr.Agent{
+			Agents: patrolAgentListerFunc(func() ([]mux.Agent, error) {
+				return []mux.Agent{
 					{
 						PaneID: "pTL", TerminalTitle: "relay:program:" + p.Slug,
-						Status: herdr.StatusIdle,
+						Status: mux.StatusIdle,
 					},
 					{
 						PaneID: "pW1", TerminalTitle: "relay:" + p.Slug + "-w1",
-						Status: herdr.StatusWorking,
+						Status: mux.StatusWorking,
 						CWD:    filepath.Join(repo, ".worktrees", p.Slug+"-w1"),
 					},
 				}, nil

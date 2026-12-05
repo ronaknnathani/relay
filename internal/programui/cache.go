@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/programview"
 )
 
@@ -165,7 +165,7 @@ type agentCache struct {
 	lister    programview.AgentLister
 	ttl       time.Duration
 	now       func() time.Time
-	agents    []herdr.Agent
+	agents    []mux.Agent
 	hasEntry  bool
 	expiresAt time.Time
 	fetchedAt time.Time
@@ -189,7 +189,7 @@ func newAgentCache(
 	return &agentCache{lister: lister, ttl: ttl, now: now}
 }
 
-func (c *agentCache) Agents() ([]herdr.Agent, error) {
+func (c *agentCache) Agents() ([]mux.Agent, error) {
 	result, err := c.AgentsWithProvenance()
 	return result.Agents, err
 }
@@ -199,7 +199,7 @@ func (c *agentCache) AgentsWithProvenance() (programview.AgentSnapshot, error) {
 	now := c.now()
 	if c.hasEntry && now.Before(c.expiresAt) {
 		result := programview.AgentSnapshot{
-			Agents:    append([]herdr.Agent(nil), c.agents...),
+			Agents:    append([]mux.Agent(nil), c.agents...),
 			FetchedAt: c.fetchedAt.UTC().Format(time.RFC3339Nano),
 		}
 		c.mu.Unlock()
@@ -210,12 +210,12 @@ func (c *agentCache) AgentsWithProvenance() (programview.AgentSnapshot, error) {
 		c.mu.Unlock()
 		<-flight.done
 		result := flight.result
-		result.Agents = append([]herdr.Agent(nil), result.Agents...)
+		result.Agents = append([]mux.Agent(nil), result.Agents...)
 		return result, flight.err
 	}
 	flight := &agentFlight{done: make(chan struct{})}
 	c.flight = flight
-	stale := append([]herdr.Agent(nil), c.agents...)
+	stale := append([]mux.Agent(nil), c.agents...)
 	hasStale := c.hasEntry
 	fetchedAt := c.fetchedAt
 	c.mu.Unlock()
@@ -237,7 +237,7 @@ func (c *agentCache) AgentsWithProvenance() (programview.AgentSnapshot, error) {
 
 	c.mu.Lock()
 	if flight.err == nil {
-		c.agents = append([]herdr.Agent(nil), flight.result.Agents...)
+		c.agents = append([]mux.Agent(nil), flight.result.Agents...)
 		c.hasEntry = true
 		c.fetchedAt = completedAt
 		c.expiresAt = c.now().Add(c.ttl)
@@ -251,7 +251,7 @@ func (c *agentCache) AgentsWithProvenance() (programview.AgentSnapshot, error) {
 	close(flight.done)
 	c.mu.Unlock()
 	result := flight.result
-	result.Agents = append([]herdr.Agent(nil), result.Agents...)
+	result.Agents = append([]mux.Agent(nil), result.Agents...)
 	return result, flight.err
 }
 

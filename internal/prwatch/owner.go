@@ -4,13 +4,13 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/project"
 )
 
 // OwnerClient is the Herdr surface the watcher uses to wake an owner.
 type OwnerClient interface {
-	Agents() ([]herdr.Agent, error)
+	Agents() ([]mux.Agent, error)
 	PromptAgent(target, text string) error
 }
 
@@ -34,12 +34,12 @@ const (
 
 // WakeOutcome records one owner wake attempt without carrying any payload.
 type WakeOutcome struct {
-	Kind   WakeKind     `json:"kind"`
-	Owner  string       `json:"owner"`
-	PaneID string       `json:"pane_id,omitempty"`
-	Panes  []string     `json:"panes,omitempty"`
-	Status herdr.Status `json:"status,omitempty"`
-	Error  string       `json:"error,omitempty"`
+	Kind   WakeKind   `json:"kind"`
+	Owner  string     `json:"owner"`
+	PaneID string     `json:"pane_id,omitempty"`
+	Panes  []string   `json:"panes,omitempty"`
+	Status mux.Status `json:"status,omitempty"`
+	Error  string     `json:"error,omitempty"`
 }
 
 // Delivered reports whether the attention reached its owner.
@@ -102,9 +102,9 @@ func Wake(client OwnerClient, ownerSlug, projectSlug, fingerprint string) WakeOu
 		outcome.Error = fmt.Errorf("list Herdr agents for pr watch owner %q: %w", ownerSlug, err).Error()
 		return outcome
 	}
-	owner, err := herdr.FindLiveProjectOwner(agents, ownerSlug)
+	owner, err := mux.FindLiveProjectOwner(agents, ownerSlug)
 	if err != nil {
-		var duplicate *herdr.DuplicateProjectOwnerError
+		var duplicate *mux.DuplicateProjectOwnerError
 		switch {
 		case errors.As(err, &duplicate):
 			outcome.Kind = WakeOwnerDuplicated
@@ -118,7 +118,7 @@ func Wake(client OwnerClient, ownerSlug, projectSlug, fingerprint string) WakeOu
 	outcome.PaneID = owner.PaneID
 	outcome.Status = owner.Status
 	switch owner.Status {
-	case herdr.StatusIdle, herdr.StatusDone:
+	case mux.StatusIdle, mux.StatusDone:
 	default:
 		outcome.Kind = WakeOwnerBusy
 		outcome.Error = fmt.Sprintf(
@@ -129,7 +129,7 @@ func Wake(client OwnerClient, ownerSlug, projectSlug, fingerprint string) WakeOu
 	}
 	if err := client.PromptAgent(owner.PaneID, WakePrompt(projectSlug, fingerprint)); err != nil {
 		outcome.Kind = WakeFailed
-		if errors.Is(err, herdr.ErrPromptDeliveryUncertain) {
+		if errors.Is(err, mux.ErrPromptDeliveryUncertain) {
 			outcome.Kind = WakeUncertain
 		}
 		outcome.Error = err.Error()
