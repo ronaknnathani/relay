@@ -14,7 +14,7 @@ import (
 
 	"github.com/ronaknnathani/relay/internal/agent"
 	"github.com/ronaknnathani/relay/internal/config"
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/program"
 	"github.com/ronaknnathani/relay/internal/programview"
 	"github.com/ronaknnathani/relay/internal/project"
@@ -227,10 +227,10 @@ func runProgramResume(out io.Writer, slug, agentName string) error {
 // has exactly one CEO-facing tech lead. A second resume focuses the live pane
 // instead of creating a rival tech lead, mirroring the managed child-project
 // owner guard.
-func guardLiveProgramTL(slug string, agents []herdr.Agent) error {
-	owner, err := herdr.FindLiveTL(agents, slug)
+func guardLiveProgramTL(slug string, agents []mux.Agent) error {
+	owner, err := mux.FindLiveTL(agents, slug)
 	if err != nil {
-		if errors.Is(err, herdr.ErrNoLiveTL) {
+		if errors.Is(err, mux.ErrNoLiveTL) {
 			return nil
 		}
 		return fmt.Errorf("resume program %q: %w", slug, err)

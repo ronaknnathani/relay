@@ -10,7 +10,7 @@ import (
 
 	"github.com/ronaknnathani/relay/internal/agent"
 	"github.com/ronaknnathani/relay/internal/config"
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/project"
 )
 
@@ -257,13 +257,13 @@ func TestRunResumeRefusesDuplicateManagedHerdrOwner(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{{
-		Status: herdr.StatusWorking, PaneID: "w7:p4",
+	client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{{
+		Status: mux.StatusWorking, PaneID: "w7:p4",
 		TerminalTitle: "relay:child - GitHub Copilot", CWD: repo, ForegroundCWD: pluginDir,
 	}}}}
 	previousClient := newHerdrClient
 	previousAvailable := herdrAvailable
-	newHerdrClient = func() herdrRuntimeClient { return client }
+	newHerdrClient = func() mux.Client { return client }
 	herdrAvailable = func() bool { return true }
 	t.Cleanup(func() {
 		newHerdrClient = previousClient
@@ -309,7 +309,7 @@ func TestRunResumeFailsClosedWhenHerdrDiscoveryFails(t *testing.T) {
 	client := &fakeHerdrClient{agentErr: errors.New("Herdr service unavailable")}
 	previousClient := newHerdrClient
 	previousAvailable := herdrAvailable
-	newHerdrClient = func() herdrRuntimeClient { return client }
+	newHerdrClient = func() mux.Client { return client }
 	herdrAvailable = func() bool { return true }
 	t.Cleanup(func() {
 		newHerdrClient = previousClient
@@ -341,15 +341,15 @@ func TestRunResumeRequiresHerdrOnlyForManagedChildren(t *testing.T) {
 		program     string
 		programItem string
 		available   bool
-		agents      []herdr.Agent
+		agents      []mux.Agent
 		wantCalls   int
 		wantErr     string
 	}{
 		{
 			name:      "standalone project ignores Herdr entirely",
 			available: false,
-			agents: []herdr.Agent{{
-				Status: herdr.StatusWorking, PaneID: "w7:p4",
+			agents: []mux.Agent{{
+				Status: mux.StatusWorking, PaneID: "w7:p4",
 				TerminalTitle: "relay:child",
 			}},
 		},
@@ -382,10 +382,10 @@ func TestRunResumeRequiresHerdrOnlyForManagedChildren(t *testing.T) {
 			for index := range tt.agents {
 				tt.agents[index].ForegroundCWD = worktree
 			}
-			client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{tt.agents}}
+			client := &fakeHerdrClient{agentResponses: [][]mux.Agent{tt.agents}}
 			previousClient := newHerdrClient
 			previousAvailable := herdrAvailable
-			newHerdrClient = func() herdrRuntimeClient { return client }
+			newHerdrClient = func() mux.Client { return client }
 			herdrAvailable = func() bool { return tt.available }
 			t.Cleanup(func() {
 				newHerdrClient = previousClient

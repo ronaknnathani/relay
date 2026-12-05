@@ -6,15 +6,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/program"
 	"github.com/ronaknnathani/relay/internal/project"
 )
 
 func TestRequireLiveOwnerAcceptsExactlyOneOwner(t *testing.T) {
-	owner := liveAgent("relay:demo", "pane-demo", herdr.StatusIdle)
-	agents := []herdr.Agent{
-		liveAgent("relay:demo-other", "pane-other", herdr.StatusIdle),
+	owner := liveAgent("relay:demo", "pane-demo", mux.StatusIdle)
+	agents := []mux.Agent{
+		liveAgent("relay:demo-other", "pane-other", mux.StatusIdle),
 		owner,
 	}
 	got, err := RequireLiveOwner(agents, ModeStandalone, "demo", "demo")
@@ -30,7 +30,7 @@ func TestRequireLiveOwnerRefusesZeroOwners(t *testing.T) {
 	// The exact shape of a `deliver-pr` sub-agent inside a stack run: the
 	// surrounding pane belongs to the orchestrator, so nothing is titled for
 	// the child project and a watcher started here would wake nobody.
-	agents := []herdr.Agent{liveAgent("relay:stack-run", "pane-stack", herdr.StatusIdle)}
+	agents := []mux.Agent{liveAgent("relay:stack-run", "pane-stack", mux.StatusIdle)}
 	_, err := RequireLiveOwner(agents, ModeStandalone, "demo", "demo")
 	if err == nil {
 		t.Fatal("RequireLiveOwner accepted a project with no live owner")
@@ -43,9 +43,9 @@ func TestRequireLiveOwnerRefusesZeroOwners(t *testing.T) {
 }
 
 func TestRequireLiveOwnerRefusesDuplicateOwners(t *testing.T) {
-	agents := []herdr.Agent{
-		liveAgent("relay:demo", "pane-a", herdr.StatusIdle),
-		liveAgent("relay:demo", "pane-b", herdr.StatusIdle),
+	agents := []mux.Agent{
+		liveAgent("relay:demo", "pane-a", mux.StatusIdle),
+		liveAgent("relay:demo", "pane-b", mux.StatusIdle),
 	}
 	_, err := RequireLiveOwner(agents, ModeStandalone, "demo", "demo")
 	if err == nil {
@@ -59,7 +59,7 @@ func TestRequireLiveOwnerRefusesDuplicateOwners(t *testing.T) {
 }
 
 func TestRequireLiveOwnerNamesTheOrchestratorInStackMode(t *testing.T) {
-	agents := []herdr.Agent{liveAgent("relay:demo", "pane-demo", herdr.StatusIdle)}
+	agents := []mux.Agent{liveAgent("relay:demo", "pane-demo", mux.StatusIdle)}
 	_, err := RequireLiveOwner(agents, ModeStack, "demo", "stack-run")
 	if err == nil {
 		t.Fatal("RequireLiveOwner accepted a stack watcher with no orchestrator")

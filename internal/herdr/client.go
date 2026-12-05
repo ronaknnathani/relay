@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ronaknnathani/relay/internal/mux"
 )
 
 // CommandRunner executes one Herdr command.
@@ -31,72 +33,13 @@ type Client struct {
 	sleep              func(time.Duration)
 }
 
-// ErrPromptDeliveryUncertain means Herdr staged a prompt but Relay could not
-// confirm or submit it. Callers must not retry automatically because doing so
-// may append duplicate text to the agent's input buffer.
-var ErrPromptDeliveryUncertain = errors.New("herdr prompt delivery is uncertain")
+var _ mux.Client = (*Client)(nil)
 
 // Workspace is the subset of Herdr workspace state Relay uses.
 type Workspace struct {
 	ID      string `json:"workspace_id"`
 	Label   string `json:"label"`
 	Focused bool   `json:"focused"`
-}
-
-// Tab contains the identifiers returned when Herdr creates a tab.
-type Tab struct {
-	ID          string
-	RootPaneID  string
-	WorkspaceID string
-	TerminalID  string
-}
-
-// TabInfo is the subset of an existing Herdr tab Relay uses for reuse.
-type TabInfo struct {
-	ID          string `json:"tab_id"`
-	WorkspaceID string `json:"workspace_id"`
-	Label       string `json:"label"`
-	PaneCount   int    `json:"pane_count"`
-	Status      Status `json:"agent_status"`
-}
-
-// Pane is the subset of an existing Herdr pane Relay uses for tab reuse.
-type Pane struct {
-	ID            string `json:"pane_id"`
-	TabID         string `json:"tab_id"`
-	WorkspaceID   string `json:"workspace_id"`
-	TerminalID    string `json:"terminal_id"`
-	Status        Status `json:"agent_status"`
-	CWD           string `json:"cwd"`
-	ForegroundCWD string `json:"foreground_cwd"`
-}
-
-// Status is Herdr's observed agent liveness state.
-type Status string
-
-// Herdr agent statuses.
-const (
-	StatusIdle    Status = "idle"
-	StatusWorking Status = "working"
-	StatusBlocked Status = "blocked"
-	StatusDone    Status = "done"
-	StatusUnknown Status = "unknown"
-)
-
-// Agent is the subset of live Herdr agent state Relay uses.
-type Agent struct {
-	Status         Status
-	StateChangeSeq int64
-	PaneID         string
-	TabID          string
-	WorkspaceID    string
-	// TerminalID names the terminal hosting the agent. Herdr reuses pane and
-	// tab ids, so it is part of what makes one live session identifiable.
-	TerminalID      string
-	TerminalTitle   string
-	CWD             string
-	ForegroundCWD   string
-	NativeSessionID string
 }
 
 // NewClient creates a Client backed by the installed herdr binary.
@@ -175,10 +118,10 @@ func (c *Client) Workspaces() ([]Workspace, error) {
 }
 
 // Tabs lists tabs in one Herdr workspace.
-func (c *Client) Tabs(workspaceID string) ([]TabInfo, error) {
+func (c *Client) Tabs(workspaceID string) ([]mux.TabInfo, error) {
 	var response struct {
 		Result struct {
-			Tabs []TabInfo `json:"tabs"`
+			Tabs []mux.TabInfo `json:"tabs"`
 		} `json:"result"`
 	}
 	if err := c.runJSON(&response, "tab", "list", "--workspace", workspaceID); err != nil {
@@ -188,10 +131,10 @@ func (c *Client) Tabs(workspaceID string) ([]TabInfo, error) {
 }
 
 // Panes lists panes in one Herdr workspace.
-func (c *Client) Panes(workspaceID string) ([]Pane, error) {
+func (c *Client) Panes(workspaceID string) ([]mux.Pane, error) {
 	var response struct {
 		Result struct {
-			Panes []Pane `json:"panes"`
+			Panes []mux.Pane `json:"panes"`
 		} `json:"result"`
 	}
 	if err := c.runJSON(&response, "pane", "list", "--workspace", workspaceID); err != nil {
@@ -201,7 +144,7 @@ func (c *Client) Panes(workspaceID string) ([]Pane, error) {
 }
 
 // CreateTab creates an unfocused tab in workspace.
-func (c *Client) CreateTab(workspaceID, cwd, label string) (Tab, error) {
+func (c *Client) CreateTab(workspaceID, cwd, label string) (mux.Tab, error) {
 	var response struct {
 		Result struct {
 			Tab struct {
@@ -221,9 +164,9 @@ func (c *Client) CreateTab(workspaceID, cwd, label string) (Tab, error) {
 		"--label", label,
 		"--no-focus",
 	); err != nil {
-		return Tab{}, fmt.Errorf("create Herdr tab in workspace %q: %w", workspaceID, err)
+		return mux.Tab{}, fmt.Errorf("create Herdr tab in workspace %q: %w", workspaceID, err)
 	}
-	return Tab{
+	return mux.Tab{
 		ID: response.Result.Tab.ID, RootPaneID: response.Result.RootPane.ID,
 		WorkspaceID: workspaceID, TerminalID: response.Result.RootPane.TerminalID,
 	}, nil
@@ -254,19 +197,19 @@ func (c *Client) ClosePane(paneID string) error {
 }
 
 // Agents lists live agents recognized by Herdr.
-func (c *Client) Agents() ([]Agent, error) {
+func (c *Client) Agents() ([]mux.Agent, error) {
 	var response struct {
 		Result struct {
 			Agents []struct {
-				Status         Status `json:"agent_status"`
-				StateChangeSeq int64  `json:"state_change_seq"`
-				PaneID         string `json:"pane_id"`
-				TabID          string `json:"tab_id"`
-				WorkspaceID    string `json:"workspace_id"`
-				TerminalID     string `json:"terminal_id"`
-				TerminalTitle  string `json:"terminal_title_stripped"`
-				CWD            string `json:"cwd"`
-				ForegroundCWD  string `json:"foreground_cwd"`
+				Status         mux.Status `json:"agent_status"`
+				StateChangeSeq int64      `json:"state_change_seq"`
+				PaneID         string     `json:"pane_id"`
+				TabID          string     `json:"tab_id"`
+				WorkspaceID    string     `json:"workspace_id"`
+				TerminalID     string     `json:"terminal_id"`
+				TerminalTitle  string     `json:"terminal_title_stripped"`
+				CWD            string     `json:"cwd"`
+				ForegroundCWD  string     `json:"foreground_cwd"`
 				AgentSession   *struct {
 					Value string `json:"value"`
 				} `json:"agent_session"`
@@ -276,9 +219,9 @@ func (c *Client) Agents() ([]Agent, error) {
 	if err := c.runJSON(&response, "agent", "list"); err != nil {
 		return nil, fmt.Errorf("list Herdr agents: %w", err)
 	}
-	agents := make([]Agent, 0, len(response.Result.Agents))
+	agents := make([]mux.Agent, 0, len(response.Result.Agents))
 	for _, raw := range response.Result.Agents {
-		agent := Agent{
+		agent := mux.Agent{
 			Status:         raw.Status,
 			StateChangeSeq: raw.StateChangeSeq,
 			PaneID:         raw.PaneID,
@@ -322,7 +265,7 @@ func (c *Client) PromptAgent(target, text string) error {
 		return fmt.Errorf("prompt Herdr agent %q: %w", target, err)
 	}
 	switch before.Status {
-	case StatusIdle, StatusDone:
+	case mux.StatusIdle, mux.StatusDone:
 	default:
 		return fmt.Errorf(
 			"prompt Herdr agent %q: agent is %s, want idle or done",
@@ -334,7 +277,7 @@ func (c *Client) PromptAgent(target, text string) error {
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		return fmt.Errorf(
 			"%w for agent %q: prompt command ended before delivery could be confirmed: %w",
-			ErrPromptDeliveryUncertain, target, err,
+			mux.ErrPromptDeliveryUncertain, target, err,
 		)
 	}
 	if err != nil && !strings.Contains(err.Error(), "agent_prompt_stalled") {
@@ -345,7 +288,7 @@ func (c *Client) PromptAgent(target, text string) error {
 	if agentErr != nil {
 		return fmt.Errorf(
 			"%w for agent %q: prompt text may be staged, then agent state could not be read: %v",
-			ErrPromptDeliveryUncertain, target, agentErr,
+			mux.ErrPromptDeliveryUncertain, target, agentErr,
 		)
 	}
 	if turnStarted(before, afterPrompt) {
@@ -356,7 +299,7 @@ func (c *Client) PromptAgent(target, text string) error {
 	if agentErr != nil {
 		return fmt.Errorf(
 			"%w for agent %q: prompt text may be staged, then agent state could not be read after the submit grace period: %v",
-			ErrPromptDeliveryUncertain, target, agentErr,
+			mux.ErrPromptDeliveryUncertain, target, agentErr,
 		)
 	}
 	if turnStarted(before, afterGrace) {
@@ -366,7 +309,7 @@ func (c *Client) PromptAgent(target, text string) error {
 		return fmt.Errorf(
 			"%w for agent %q: prompt submission state changed from %s/%d to %s/%d without a confirmed turn; "+
 				"terminal fallback was not attempted",
-			ErrPromptDeliveryUncertain, target,
+			mux.ErrPromptDeliveryUncertain, target,
 			before.Status, before.StateChangeSeq, afterGrace.Status, afterGrace.StateChangeSeq,
 		)
 	}
@@ -374,20 +317,20 @@ func (c *Client) PromptAgent(target, text string) error {
 	if err != nil {
 		return fmt.Errorf(
 			"%w for agent %q: prompt text may be staged, then pane dimensions could not be read: %v",
-			ErrPromptDeliveryUncertain, target, err,
+			mux.ErrPromptDeliveryUncertain, target, err,
 		)
 	}
 	if submitErr := c.sendTerminalInput(target, size, []byte{'\r'}); submitErr != nil {
 		return fmt.Errorf(
 			"%w for agent %q: prompt text was staged, then Enter failed: %v",
-			ErrPromptDeliveryUncertain, target, submitErr,
+			mux.ErrPromptDeliveryUncertain, target, submitErr,
 		)
 	}
 
 	if err := c.waitForTurnStart(target, before); err != nil {
 		return fmt.Errorf(
 			"%w for agent %q: prompt text was staged and terminal-targeted Enter was sent, but no new turn was observed: %v",
-			ErrPromptDeliveryUncertain, target, err,
+			mux.ErrPromptDeliveryUncertain, target, err,
 		)
 	}
 	return nil
@@ -489,7 +432,7 @@ func terminalControlError(output []byte) error {
 	return nil
 }
 
-func (c *Client) readAgentWithRetry(target string, timeout time.Duration) (Agent, error) {
+func (c *Client) readAgentWithRetry(target string, timeout time.Duration) (mux.Agent, error) {
 	deadline := time.Now().Add(timeout)
 	var lastErr error
 	for {
@@ -499,7 +442,7 @@ func (c *Client) readAgentWithRetry(target string, timeout time.Duration) (Agent
 		}
 		lastErr = err
 		if !time.Now().Before(deadline) {
-			return Agent{}, lastErr
+			return mux.Agent{}, lastErr
 		}
 		c.sleep(c.promptPollInterval)
 	}
@@ -536,20 +479,20 @@ func runInputCommand(command *exec.Cmd) ([]byte, error) {
 	return output.buffer.Bytes(), err
 }
 
-func (c *Client) agentByPane(target string) (Agent, error) {
+func (c *Client) agentByPane(target string) (mux.Agent, error) {
 	agents, err := c.Agents()
 	if err != nil {
-		return Agent{}, err
+		return mux.Agent{}, err
 	}
 	for _, candidate := range agents {
 		if candidate.PaneID == target {
 			return candidate, nil
 		}
 	}
-	return Agent{}, fmt.Errorf("pane %q is not a live Herdr agent", target)
+	return mux.Agent{}, fmt.Errorf("pane %q is not a live Herdr agent", target)
 }
 
-func (c *Client) waitForTurnStart(target string, before Agent) error {
+func (c *Client) waitForTurnStart(target string, before mux.Agent) error {
 	deadline := time.Now().Add(c.promptTimeout)
 	var lastErr error
 	lastStatus := before.Status
@@ -580,8 +523,8 @@ func (c *Client) waitForTurnStart(target string, before Agent) error {
 	}
 }
 
-func turnStarted(before, after Agent) bool {
-	if after.Status != StatusWorking && after.Status != StatusBlocked && after.Status != StatusDone {
+func turnStarted(before, after mux.Agent) bool {
+	if after.Status != mux.StatusWorking && after.Status != mux.StatusBlocked && after.Status != mux.StatusDone {
 		return false
 	}
 	if before.StateChangeSeq == 0 || after.StateChangeSeq == 0 {
@@ -590,8 +533,8 @@ func turnStarted(before, after Agent) bool {
 	return after.StateChangeSeq > before.StateChangeSeq
 }
 
-func promptStillStaged(before, after Agent) bool {
-	if after.Status != StatusIdle && after.Status != StatusDone {
+func promptStillStaged(before, after mux.Agent) bool {
+	if after.Status != mux.StatusIdle && after.Status != mux.StatusDone {
 		return false
 	}
 	if before.StateChangeSeq == 0 || after.StateChangeSeq == 0 {

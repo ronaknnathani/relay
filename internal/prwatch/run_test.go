@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/ui"
 )
 
@@ -111,8 +111,8 @@ func newWatchHarnessWithClient(
 		ticks:       make(chan time.Time),
 		out:         newSignalWriter(),
 		err:         newSignalWriter(),
-		client: &fakeOwnerClient{agents: []herdr.Agent{
-			liveAgent("relay:"+ownerOrProject(owner, "demo"), "pane-owner", herdr.StatusIdle),
+		client: &fakeOwnerClient{agents: []mux.Agent{
+			liveAgent("relay:"+ownerOrProject(owner, "demo"), "pane-owner", mux.StatusIdle),
 		}},
 		done: make(chan error, 1),
 	}
@@ -558,8 +558,8 @@ func newWatchHarnessReusingHome(t *testing.T, previous *watchHarness) *watchHarn
 		ticks:       make(chan time.Time),
 		out:         newSignalWriter(),
 		err:         newSignalWriter(),
-		client: &fakeOwnerClient{agents: []herdr.Agent{
-			liveAgent("relay:demo", "pane-owner", herdr.StatusIdle),
+		client: &fakeOwnerClient{agents: []mux.Agent{
+			liveAgent("relay:demo", "pane-owner", mux.StatusIdle),
 		}},
 		done: make(chan error, 1),
 	}
@@ -643,13 +643,13 @@ func TestUncertainDeliverySuppressesFurtherWakes(t *testing.T) {
 }
 
 func wrapUncertain() error {
-	return errors.Join(herdr.ErrPromptDeliveryUncertain, errors.New("prompt may be staged"))
+	return errors.Join(mux.ErrPromptDeliveryUncertain, errors.New("prompt may be staged"))
 }
 
 func TestBusyOwnerHoldsTheFastCadenceUntilAWakeIsDelivered(t *testing.T) {
 	harness := newWatchHarnessWithClient(t, ModeStandalone, "", actionableObservation(),
 		func(client *fakeOwnerClient) {
-			client.agents = []herdr.Agent{liveAgent("relay:demo", "pane-owner", herdr.StatusWorking)}
+			client.agents = []mux.Agent{liveAgent("relay:demo", "pane-owner", mux.StatusWorking)}
 		})
 	harness.err.awaitLine(t, "] WARN  owner-busy")
 	if !harness.state().AttentionPending {
@@ -675,7 +675,7 @@ func TestBusyOwnerHoldsTheFastCadenceUntilAWakeIsDelivered(t *testing.T) {
 	}
 
 	// Once the owner is free, the delivered wake lets the backoff progress.
-	harness.client.setAgents([]herdr.Agent{liveAgent("relay:demo", "pane-owner", herdr.StatusIdle)})
+	harness.client.setAgents([]mux.Agent{liveAgent("relay:demo", "pane-owner", mux.StatusIdle)})
 	state := harness.runScheduledCheck()
 	if state.ScheduledChecks != 1 || state.DelaySeconds != int64(FastCadence/time.Second) {
 		t.Errorf("state = %+v, want the first scheduled check consumed after delivery", state)
@@ -1176,7 +1176,7 @@ func TestClosedUnmergedKeepsWatchingUntilTheEscalationLands(t *testing.T) {
 
 	// The owner comes back, takes the escalation, and only then does the watch
 	// finish: a closed pull request nobody was told about is not handled.
-	harness.client.setAgents([]herdr.Agent{liveAgent("relay:demo", "pane-owner", herdr.StatusIdle)})
+	harness.client.setAgents([]mux.Agent{liveAgent("relay:demo", "pane-owner", mux.StatusIdle)})
 	harness.setNow(harness.clock().Add(FastCadence))
 	harness.tick()
 	harness.out.awaitLine(t, "reason=closed-unmerged")
@@ -1237,8 +1237,8 @@ func TestNewActionableAttentionResetsTheCadence(t *testing.T) {
 func TestAWakeIsAbandonedWhenTheObservationIsNoLongerCurrent(t *testing.T) {
 	withRuntimeHome(t)
 	out, errOut := newSignalWriter(), newSignalWriter()
-	client := &fakeOwnerClient{agents: []herdr.Agent{
-		liveAgent("relay:demo", "pane-owner", herdr.StatusIdle),
+	client := &fakeOwnerClient{agents: []mux.Agent{
+		liveAgent("relay:demo", "pane-owner", mux.StatusIdle),
 	}}
 	runner := &checkRunner{
 		slug:   "demo",
@@ -1440,7 +1440,7 @@ func TestAnUndeliveredWakePrintsTheCadenceItRolledBackTo(t *testing.T) {
 		t.Fatalf("cadence = %ds, want the 30m backoff before the owner goes away", got)
 	}
 
-	harness.client.setAgents([]herdr.Agent{liveAgent("relay:demo", "pane-owner", herdr.StatusWorking)})
+	harness.client.setAgents([]mux.Agent{liveAgent("relay:demo", "pane-owner", mux.StatusWorking)})
 	next, err := time.Parse(time.RFC3339, harness.state().NextCheckAt)
 	if err != nil {
 		t.Fatalf("parse next check: %v", err)
@@ -1489,8 +1489,8 @@ func TestRunStopsWhenAnEventCannotBeWritten(t *testing.T) {
 				Observe: func(context.Context, Target) (Observation, error) {
 					return actionableObservation(), nil
 				},
-				Client: &fakeOwnerClient{agents: []herdr.Agent{
-					liveAgent("relay:broken-writer", "pane-owner", herdr.StatusIdle),
+				Client: &fakeOwnerClient{agents: []mux.Agent{
+					liveAgent("relay:broken-writer", "pane-owner", mux.StatusIdle),
 				}},
 				Out:      broken,
 				Err:      &failingWriter{err: errors.New("broken pipe"), after: 64},

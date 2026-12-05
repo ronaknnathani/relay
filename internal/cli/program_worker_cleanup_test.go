@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/ronaknnathani/relay/internal/gitx"
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/program"
 	"github.com/ronaknnathani/relay/internal/project"
 	"github.com/ronaknnathani/relay/internal/prwatch"
@@ -108,7 +108,7 @@ func TestProgramWorkerCleanupRemovesSecondaryRepositoryResources(t *testing.T) {
 	p, item, manifest := createSecondaryWorkerFixture(t, program.ItemDispatched)
 	mergeProgramItem(t, p.Slug, item.ID)
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, false)
 
@@ -224,19 +224,19 @@ func installWatcherState(
 
 func TestWorkerCleanupStopsTheWatcherExitsTheWorkerAndArchivesTheChild(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
-	worker := liveWorkerAgent(manifest, herdr.StatusIdle)
+	worker := liveWorkerAgent(manifest, mux.StatusIdle)
 	worker.TerminalID = "term_a"
 	live := true
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) {
+	client.agentsHook = func() ([]mux.Agent, error) {
 		if !live {
 			return nil, nil
 		}
-		return []herdr.Agent{worker}, nil
+		return []mux.Agent{worker}, nil
 	}
-	client.exitHook = func(herdr.SessionIdentity) (herdr.ExitResult, error) {
+	client.exitHook = func(mux.SessionIdentity) (mux.ExitResult, error) {
 		live = false
-		return herdr.ExitResult{Outcome: herdr.ExitedNow, PaneGone: true}, nil
+		return mux.ExitResult{Outcome: mux.ExitedNow, PaneGone: true}, nil
 	}
 	installManagedHerdrFakes(t, client)
 	stopped := installStubWatcherState(t, manifest.Slug, true)
@@ -295,7 +295,7 @@ func TestWorkerCleanupStopsTheWatcherExitsTheWorkerAndArchivesTheChild(t *testin
 func TestWorkerCleanupOutputsCleanJSON(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, true)
 
@@ -341,7 +341,7 @@ func TestWorkerCleanupDiscardsDirtyAndUntrackedWorktreeFiles(t *testing.T) {
 	writeArchiveFile(t, *manifest.Worktree, "feature.txt", "dirty edit\n")
 	writeArchiveFile(t, *manifest.Worktree, "scratch/untracked.txt", "scratch\n")
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, false)
 
@@ -361,11 +361,11 @@ func TestWorkerCleanupDiscardsDirtyAndUntrackedWorktreeFiles(t *testing.T) {
 }
 
 func TestWorkerCleanupLeavesABusyWorkerAlone(t *testing.T) {
-	for _, status := range []herdr.Status{herdr.StatusWorking, herdr.StatusBlocked} {
+	for _, status := range []mux.Status{mux.StatusWorking, mux.StatusBlocked} {
 		t.Run(string(status), func(t *testing.T) {
 			p, item, manifest := createCleanupFixture(t)
 			client := &fakeHerdrClient{
-				agentResponses: [][]herdr.Agent{{liveWorkerAgent(manifest, status)}},
+				agentResponses: [][]mux.Agent{{liveWorkerAgent(manifest, status)}},
 			}
 			installManagedHerdrFakes(t, client)
 			installStubWatcherState(t, manifest.Slug, true)
@@ -403,7 +403,7 @@ func TestWorkerCleanupLeavesABusyWorkerAlone(t *testing.T) {
 func TestWorkerCleanupWithNoLiveWorkerStillArchives(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, false)
 
@@ -429,8 +429,8 @@ func TestWorkerCleanupWithNoLiveWorkerStillArchives(t *testing.T) {
 func TestWorkerCleanupKeepsEverythingWhenTheExitIsUncertain(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{liveWorkerAgent(manifest, herdr.StatusIdle)}},
-		exitErr:        herdr.ErrExitUncertain,
+		agentResponses: [][]mux.Agent{{liveWorkerAgent(manifest, mux.StatusIdle)}},
+		exitErr:        mux.ErrExitUncertain,
 	}
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, true)
@@ -460,13 +460,13 @@ func TestWorkerCleanupKeepsEverythingWhenTheExitIsUncertain(t *testing.T) {
 
 func TestWorkerCleanupRefusesToCloseAReplacementSession(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
-	worker := liveWorkerAgent(manifest, herdr.StatusIdle)
+	worker := liveWorkerAgent(manifest, mux.StatusIdle)
 	client := &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{worker}},
-		exitHook: func(herdr.SessionIdentity) (herdr.ExitResult, error) {
-			return herdr.ExitResult{
-				Outcome: herdr.ExitedReplaced,
-				Replacement: herdr.Agent{
+		agentResponses: [][]mux.Agent{{worker}},
+		exitHook: func(mux.SessionIdentity) (mux.ExitResult, error) {
+			return mux.ExitResult{
+				Outcome: mux.ExitedReplaced,
+				Replacement: mux.Agent{
 					PaneID: worker.PaneID, TabID: worker.TabID, WorkspaceID: "w7",
 					TerminalID: "term_new", NativeSessionID: "session-new",
 				},
@@ -495,24 +495,24 @@ func TestWorkerCleanupRefusesToCloseAReplacementSession(t *testing.T) {
 
 func TestWorkerCleanupRefusesToCloseAReusedPaneAfterTheExit(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
-	worker := liveWorkerAgent(manifest, herdr.StatusIdle)
+	worker := liveWorkerAgent(manifest, mux.StatusIdle)
 	worker.TerminalID = "term_a"
-	replacement := herdr.Agent{
-		Status: herdr.StatusIdle, PaneID: worker.PaneID, TabID: worker.TabID,
+	replacement := mux.Agent{
+		Status: mux.StatusIdle, PaneID: worker.PaneID, TabID: worker.TabID,
 		WorkspaceID: "w7", TerminalID: "term_new", NativeSessionID: "session-new",
 		TerminalTitle: "someone else",
 	}
 	exited := false
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) {
+	client.agentsHook = func() ([]mux.Agent, error) {
 		if exited {
-			return []herdr.Agent{replacement}, nil
+			return []mux.Agent{replacement}, nil
 		}
-		return []herdr.Agent{worker}, nil
+		return []mux.Agent{worker}, nil
 	}
-	client.exitHook = func(herdr.SessionIdentity) (herdr.ExitResult, error) {
+	client.exitHook = func(mux.SessionIdentity) (mux.ExitResult, error) {
 		exited = true
-		return herdr.ExitResult{Outcome: herdr.ExitedNow, PaneGone: true}, nil
+		return mux.ExitResult{Outcome: mux.ExitedNow, PaneGone: true}, nil
 	}
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, true)
@@ -535,18 +535,18 @@ func TestWorkerCleanupRefusesToCloseAReusedPaneAfterTheExit(t *testing.T) {
 
 func TestWorkerCleanupReportsAFailedTabClose(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
-	worker := liveWorkerAgent(manifest, herdr.StatusIdle)
+	worker := liveWorkerAgent(manifest, mux.StatusIdle)
 	live := true
 	client := &fakeHerdrClient{closeErr: errors.New("herdr refused to close the tab")}
-	client.agentsHook = func() ([]herdr.Agent, error) {
+	client.agentsHook = func() ([]mux.Agent, error) {
 		if !live {
 			return nil, nil
 		}
-		return []herdr.Agent{worker}, nil
+		return []mux.Agent{worker}, nil
 	}
-	client.exitHook = func(herdr.SessionIdentity) (herdr.ExitResult, error) {
+	client.exitHook = func(mux.SessionIdentity) (mux.ExitResult, error) {
 		live = false
-		return herdr.ExitResult{Outcome: herdr.ExitedNow, PaneGone: true}, nil
+		return mux.ExitResult{Outcome: mux.ExitedNow, PaneGone: true}, nil
 	}
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, true)
@@ -567,7 +567,7 @@ func TestWorkerCleanupReportsAFailedTabClose(t *testing.T) {
 func TestWorkerCleanupIsIdempotentForAnArchivedChild(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, false)
 
@@ -595,7 +595,7 @@ func TestWorkerCleanupIsIdempotentForAnArchivedChild(t *testing.T) {
 func TestWorkerCleanupRecoversInterruptedChildArchive(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, false)
 
@@ -652,7 +652,7 @@ func TestWorkerCleanupRecoversInterruptedChildArchive(t *testing.T) {
 func TestWorkerCleanupRetryUsesPersistedForceAuthorization(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, false)
 
@@ -700,7 +700,7 @@ func TestWorkerCleanupRefusesEveryUnmergedItemStatus(t *testing.T) {
 			p, item, manifest := createCleanupFixture(t)
 			setProgramItemStatus(t, p.Slug, item.ID, status)
 			client := &fakeHerdrClient{}
-			client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+			client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 			installManagedHerdrFakes(t, client)
 			stopped := installStubWatcherState(t, manifest.Slug, true)
 
@@ -764,8 +764,8 @@ func TestWorkerCleanupRejectsManifestSlugMismatchBeforeStoppingVictim(t *testing
 	}
 
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) {
-		return []herdr.Agent{liveWorkerAgent(manifest, herdr.StatusIdle)}, nil
+	client.agentsHook = func() ([]mux.Agent, error) {
+		return []mux.Agent{liveWorkerAgent(manifest, mux.StatusIdle)}, nil
 	}
 	installManagedHerdrFakes(t, client)
 	stopped := installStubWatcherState(t, manifest.Slug, true)
@@ -797,12 +797,12 @@ func TestWorkerCleanupRejectsManifestSlugMismatchBeforeStoppingVictim(t *testing
 
 func TestWorkerCleanupRefusesAnAmbiguousOwner(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
-	first := liveWorkerAgent(manifest, herdr.StatusIdle)
+	first := liveWorkerAgent(manifest, mux.StatusIdle)
 	second := first
 	second.PaneID = "w7:pZ"
 	second.TabID = "w7:tZ"
 	second.NativeSessionID = "session-z"
-	client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{first, second}}}
+	client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{first, second}}}
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, true)
 
@@ -825,7 +825,7 @@ func TestWorkerCleanupRefusesAnAmbiguousOwner(t *testing.T) {
 func TestWorkerCleanupStopsWhenTheWatcherCannotBeStopped(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, true)
 	previousSignal := prWatchSignal
@@ -883,20 +883,20 @@ func setProgramItemStatus(t *testing.T, programSlug, itemID string, status progr
 
 func TestWorkerCleanupStopsTheWatcherBeforeItTouchesTheWorker(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
-	worker := liveWorkerAgent(manifest, herdr.StatusIdle)
+	worker := liveWorkerAgent(manifest, mux.StatusIdle)
 	var order []string
 	live := true
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) {
+	client.agentsHook = func() ([]mux.Agent, error) {
 		if !live {
 			return nil, nil
 		}
-		return []herdr.Agent{worker}, nil
+		return []mux.Agent{worker}, nil
 	}
-	client.exitHook = func(herdr.SessionIdentity) (herdr.ExitResult, error) {
+	client.exitHook = func(mux.SessionIdentity) (mux.ExitResult, error) {
 		order = append(order, "exit-worker")
 		live = false
-		return herdr.ExitResult{Outcome: herdr.ExitedNow, PaneGone: true}, nil
+		return mux.ExitResult{Outcome: mux.ExitedNow, PaneGone: true}, nil
 	}
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, true)
@@ -927,7 +927,7 @@ func TestWorkerCleanupStopsTheWatcherBeforeItTouchesTheWorker(t *testing.T) {
 func TestWorkerCleanupClosesACompletedWatchersTab(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	signaled := installCompletedWatcherState(t, manifest.Slug)
 
@@ -968,7 +968,7 @@ func TestWorkerCleanupClosesACompletedWatchersTab(t *testing.T) {
 func TestWorkerCleanupRetriesAWatcherTabItCouldNotClose(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{closeErr: errors.New("herdr refused to close the tab")}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installCompletedWatcherState(t, manifest.Slug)
 
@@ -1030,7 +1030,7 @@ func TestWorkerCleanupRetriesAWatcherTabItCouldNotClose(t *testing.T) {
 func TestWorkerCleanupExplainsHowToCloseALegacyWatcherTab(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installCompletedWatcherState(t, manifest.Slug)
 	if _, err := prWatchUpdateState(manifest.Slug, func(state prwatch.State) (prwatch.State, error) {
@@ -1056,7 +1056,7 @@ func TestWorkerCleanupExplainsHowToCloseALegacyWatcherTab(t *testing.T) {
 func TestWorkerCleanupReturnsIncompleteWhenBranchDeletionFails(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, false)
 	previous := archiveForceDeleteBranchAt
@@ -1086,7 +1086,7 @@ func TestWorkerCleanupReturnsIncompleteWhenBranchDeletionFails(t *testing.T) {
 func TestWorkerCleanupRequiresInspectionWhenBranchAdvancedDuringDeletion(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, false)
 
@@ -1138,7 +1138,7 @@ func TestWorkerCleanupPreservesWorktreeAttachedToWrongBranch(t *testing.T) {
 	runArchiveGit(t, manifest.Repo, "branch", victimBranch, manifest.Branch)
 	runArchiveGit(t, *manifest.Worktree, "checkout", "-q", victimBranch)
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	stopped := installStubWatcherState(t, manifest.Slug, false)
 
@@ -1161,7 +1161,7 @@ func TestWorkerCleanupPreservesWorktreeAttachedToWrongBranch(t *testing.T) {
 func TestWorkerCleanupReportsArchivedAfterPostDeleteSaveFailure(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, false)
 	previous := saveArchiveManifest
@@ -1199,7 +1199,7 @@ func TestWorkerCleanupReportsArchivedAfterPostDeleteSaveFailure(t *testing.T) {
 func TestWorkerCleanupReportsArchivedAfterConcurrentArchive(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, false)
 
@@ -1233,7 +1233,7 @@ func TestWorkerCleanupReportsArchivedAfterConcurrentArchive(t *testing.T) {
 func TestWorkerCleanupReportsArchivedAfterProofRevalidationRollbackFailure(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, false)
 
@@ -1280,7 +1280,7 @@ func TestWorkerCleanupReportsArchivedAfterProofRevalidationRollbackFailure(t *te
 func TestWorkerCleanupReportsArchivedAfterManifestInstallRollbackFailure(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, false)
 
@@ -1317,7 +1317,7 @@ func TestWorkerCleanupReportsArchivedAfterManifestInstallRollbackFailure(t *test
 func TestWorkerCleanupPreservesWatcherRetryWhenBranchDeletionAlsoFails(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{closeErr: errors.New("herdr refused to close the watcher tab")}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installCompletedWatcherState(t, manifest.Slug)
 	previous := archiveForceDeleteBranchAt
@@ -1362,8 +1362,8 @@ func TestWorkerCleanupRejectsRewrittenChildManifestBeforeSideEffects(t *testing.
 		t.Fatal(err)
 	}
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) {
-		return []herdr.Agent{liveWorkerAgent(manifest, herdr.StatusIdle)}, nil
+	client.agentsHook = func() ([]mux.Agent, error) {
+		return []mux.Agent{liveWorkerAgent(manifest, mux.StatusIdle)}, nil
 	}
 	installManagedHerdrFakes(t, client)
 	stopped := installStubWatcherState(t, manifest.Slug, true)
@@ -1426,7 +1426,7 @@ func TestWorkerCleanupUpgradesLegacyItemDispatchIdentityBeforeCleanup(t *testing
 		t.Fatal(err)
 	}
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, false)
 
@@ -1484,7 +1484,7 @@ func TestWorkerCleanupLegacyArchivedChildWithoutResourcesIsIdempotent(t *testing
 		t.Fatal(err)
 	}
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, false)
 
@@ -1531,7 +1531,7 @@ func TestWorkerCleanupLegacyArchivedChildWithResourcesStaysIncompleteWithoutUpgr
 		t.Fatal(err)
 	}
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, false)
 
@@ -1563,7 +1563,7 @@ func TestWorkerCleanupLegacyUpgradeWaitsForWorkerLifecycleLock(t *testing.T) {
 	path := program.ManifestPath(program.ActiveDir(), p.Slug)
 	clearProgramItemDispatchIdentity(t, path, item.ID)
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	stopped := installStubWatcherState(t, manifest.Slug, false)
 	lock, err := acquireWorkerStartLock(manifest.Slug, "test worker start")
@@ -1847,7 +1847,7 @@ func clearProgramItemDispatchIdentity(t *testing.T, path, itemID string) {
 func TestWorkerCleanupDoesNotReplayClaimedBranchDeletion(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{closeErr: errors.New("herdr refused to close the watcher tab")}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installCompletedWatcherState(t, manifest.Slug)
 
@@ -1941,7 +1941,7 @@ func TestWorkerCleanupDoesNotReplayClaimedBranchDeletion(t *testing.T) {
 func TestWorkerCleanupReturnsManualBranchConfigCommandForClaimedCleanup(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, false)
 	runArchiveGit(
@@ -1990,7 +1990,7 @@ func TestWorkerCleanupReturnsManualBranchConfigCommandForClaimedCleanup(t *testi
 func TestWorkerCleanupRetryReturnsIncompleteWhenBranchProbeFails(t *testing.T) {
 	p, item, manifest := createCleanupFixture(t)
 	client := &fakeHerdrClient{}
-	client.agentsHook = func() ([]herdr.Agent, error) { return nil, nil }
+	client.agentsHook = func() ([]mux.Agent, error) { return nil, nil }
 	installManagedHerdrFakes(t, client)
 	installStubWatcherState(t, manifest.Slug, false)
 

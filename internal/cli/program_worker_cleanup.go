@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/program"
 	"github.com/ronaknnathani/relay/internal/project"
 	"github.com/spf13/cobra"
@@ -590,7 +590,7 @@ func exitCleanupWorker(result *programWorkerCleanupOutput, manifest project.Mani
 			manifest.Slug, err,
 		)
 	}
-	matches := herdr.LiveWorkers(agents, manifest.Slug, manifest.Repo, worktree)
+	matches := mux.LiveWorkers(agents, manifest.Slug, manifest.Repo, worktree)
 	if len(matches) > 1 {
 		panes := make([]string, 0, len(matches))
 		for _, match := range matches {
@@ -611,7 +611,7 @@ func exitCleanupWorker(result *programWorkerCleanupOutput, manifest project.Mani
 	result.WorkerPane = worker.PaneID
 	result.WorkerStatus = string(worker.Status)
 	switch worker.Status {
-	case herdr.StatusWorking, herdr.StatusBlocked:
+	case mux.StatusWorking, mux.StatusBlocked:
 		result.WorkerExit = cleanupWorkerRunning
 		result.Warnings = append(result.Warnings, fmt.Sprintf(
 			"worker in pane %s is %s, so it was not interrupted and the child project was left active",
@@ -623,7 +623,7 @@ func exitCleanupWorker(result *programWorkerCleanupOutput, manifest project.Mani
 	identity := worker.Identity()
 	exit, err := client.ExitAgent(identity)
 	if err != nil {
-		if errors.Is(err, herdr.ErrAgentBusy) {
+		if errors.Is(err, mux.ErrAgentBusy) {
 			result.WorkerExit = cleanupWorkerRunning
 			result.Warnings = append(result.Warnings, fmt.Sprintf(
 				"worker in pane %s became busy before it could exit, so it was not interrupted", worker.PaneID,
@@ -637,7 +637,7 @@ func exitCleanupWorker(result *programWorkerCleanupOutput, manifest project.Mani
 		)
 	}
 	result.WorkerExit = cleanupWorkerExited
-	if exit.Outcome == herdr.ExitedReplaced {
+	if exit.Outcome == mux.ExitedReplaced {
 		return false, fmt.Errorf(
 			"cleanup child project %q: the worker session ended, but %s is now running in its pane; "+
 				"closing those ids would take down a session that is not this item's worker. Nothing else "+
@@ -661,12 +661,12 @@ func exitCleanupWorker(result *programWorkerCleanupOutput, manifest project.Mani
 // re-reading Herdr one last time. Herdr reuses tab and pane ids, so a session
 // that appeared in the moment between the exit and the close would otherwise
 // have its brand-new pane closed by an id that no longer means what it meant.
-func closeCleanupWorkerTab(client herdrRuntimeClient, identity herdr.SessionIdentity) (bool, error) {
+func closeCleanupWorkerTab(client mux.Client, identity mux.SessionIdentity) (bool, error) {
 	agents, err := client.Agents()
 	if err != nil {
 		return false, err
 	}
-	if occupant, found := herdr.PaneOccupant(agents, identity); found {
+	if occupant, found := mux.PaneOccupant(agents, identity); found {
 		return false, fmt.Errorf(
 			"%s is running there now, so the recorded ids were not closed", occupant.Identity(),
 		)

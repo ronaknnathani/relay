@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
 	"github.com/ronaknnathani/relay/internal/mailbox"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/program"
 	"github.com/ronaknnathani/relay/internal/programview"
 	"github.com/ronaknnathani/relay/internal/project"
@@ -51,9 +51,9 @@ func TestTickBuildsOneReadOnlyObservationWithoutLockOrState(t *testing.T) {
 	}
 }
 
-type patrolAgentListerFunc func() ([]herdr.Agent, error)
+type patrolAgentListerFunc func() ([]mux.Agent, error)
 
-func (f patrolAgentListerFunc) Agents() ([]herdr.Agent, error) {
+func (f patrolAgentListerFunc) Agents() ([]mux.Agent, error) {
 	return f()
 }
 
@@ -120,9 +120,9 @@ func TestTickNeverMutatesProgramProjectOrMailboxAcrossObservedChanges(t *testing
 	}); err != nil {
 		t.Fatal(err)
 	}
-	agents := patrolAgentListerFunc(func() ([]herdr.Agent, error) {
-		return []herdr.Agent{{
-			Status: herdr.StatusWorking, PaneID: "worker",
+	agents := patrolAgentListerFunc(func() ([]mux.Agent, error) {
+		return []mux.Agent{{
+			Status: mux.StatusWorking, PaneID: "worker",
 			TerminalTitle: "relay:" + manifest.Slug, CWD: worktree,
 		}}, nil
 	})

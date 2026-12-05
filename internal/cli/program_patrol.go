@@ -11,7 +11,8 @@ import (
 	"time"
 
 	"github.com/ronaknnathani/relay/internal/agent"
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
+	"github.com/ronaknnathani/relay/internal/mux/backend"
 	"github.com/ronaknnathani/relay/internal/patrol"
 	"github.com/ronaknnathani/relay/internal/program"
 	"github.com/spf13/cobra"
@@ -27,8 +28,8 @@ var (
 	patrolReadState      = patrol.ReadState
 	patrolRunLoop        = patrol.Run
 	patrolTickOnce       = patrol.Tick
-	newPatrolHerdrClient = func(ctx context.Context) herdrRuntimeClient {
-		return herdr.NewClientWithCommandTimeout(ctx, herdrCommandTimeout)
+	newPatrolHerdrClient = func(ctx context.Context) mux.Client {
+		return backend.NewClient(ctx, herdrCommandTimeout)
 	}
 	patrolNow    = time.Now
 	patrolSleep  = time.Sleep
@@ -155,11 +156,11 @@ func runProgramPatrolStart(out io.Writer, slug string, jsonOutput bool) error {
 	}
 }
 
-func prepareProgramPatrolTab(client herdrRuntimeClient, workspaceID, repo, slug string) (herdr.Tab, error) {
+func prepareProgramPatrolTab(client mux.Client, workspaceID, repo, slug string) (mux.Tab, error) {
 	label := "relay-patrol:" + slug
 	tabs, err := client.Tabs(workspaceID)
 	if err != nil {
-		return herdr.Tab{}, fmt.Errorf("find patrol tab %q in workspace %q: %w", label, workspaceID, err)
+		return mux.Tab{}, fmt.Errorf("find patrol tab %q in workspace %q: %w", label, workspaceID, err)
 	}
 	for _, tab := range tabs {
 		if tab.WorkspaceID != workspaceID || tab.Label != label {
@@ -167,21 +168,21 @@ func prepareProgramPatrolTab(client herdrRuntimeClient, workspaceID, repo, slug 
 		}
 		panes, err := client.Panes(workspaceID)
 		if err != nil {
-			return herdr.Tab{}, fmt.Errorf("find pane for patrol tab %q: %w", tab.ID, err)
+			return mux.Tab{}, fmt.Errorf("find pane for patrol tab %q: %w", tab.ID, err)
 		}
-		var matching []herdr.Pane
+		var matching []mux.Pane
 		for _, pane := range panes {
 			if pane.WorkspaceID == workspaceID && pane.TabID == tab.ID {
 				matching = append(matching, pane)
 			}
 		}
 		if len(matching) != 1 {
-			return herdr.Tab{}, fmt.Errorf(
+			return mux.Tab{}, fmt.Errorf(
 				"patrol tab %q has %d panes; inspect the Herdr tab and leave a single pane before retrying",
 				tab.ID, len(matching),
 			)
 		}
-		return herdr.Tab{
+		return mux.Tab{
 			ID: tab.ID, RootPaneID: matching[0].ID,
 			WorkspaceID: workspaceID, TerminalID: matching[0].TerminalID,
 		}, nil
@@ -283,7 +284,7 @@ const liveTLDoorbell = "Check Relay program mail and patrol state."
 // lead pane. PromptAgent writes Enter through terminal control, so focus is
 // stable.
 type liveTLTurnRunner struct {
-	client herdrRuntimeClient
+	client mux.Client
 }
 
 func (r liveTLTurnRunner) RunTurn(
@@ -304,7 +305,7 @@ func (r liveTLTurnRunner) RunTurn(
 	}
 	if err := r.client.PromptAgent(request.PaneID, liveTLDoorbell); err != nil {
 		status := patrol.TurnFailed
-		if errors.Is(err, herdr.ErrPromptDeliveryUncertain) {
+		if errors.Is(err, mux.ErrPromptDeliveryUncertain) {
 			status = patrol.TurnUncertain
 		}
 		return patrol.TurnResult{Status: status, Error: err.Error()}, nil

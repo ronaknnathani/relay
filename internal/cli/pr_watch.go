@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/patrollock"
 	"github.com/ronaknnathani/relay/internal/prwatch"
 	"github.com/spf13/cobra"
@@ -347,7 +347,7 @@ func acquirePRWatchLifecycleLock(slug, command string) (*patrollock.Lock, error)
 
 // prWatchTabPlan records the tab a start will run the watcher in.
 type prWatchTabPlan struct {
-	tab     herdr.Tab
+	tab     mux.Tab
 	reused  bool
 	closed  []string
 	warning string
@@ -357,7 +357,7 @@ type prWatchTabPlan struct {
 // is diagnostic metadata, never ownership proof; unrecorded matching tabs are
 // preserved and reported.
 func preparePRWatchTab(
-	client herdrRuntimeClient,
+	client mux.Client,
 	workspaceID, cwd, slug string, recorded prwatch.State,
 ) (prWatchTabPlan, error) {
 	var plan prWatchTabPlan
@@ -369,7 +369,7 @@ func preparePRWatchTab(
 	if err != nil {
 		return plan, err
 	}
-	panesByTab := make(map[string][]herdr.Pane, len(panes))
+	panesByTab := make(map[string][]mux.Pane, len(panes))
 	for _, pane := range panes {
 		panesByTab[pane.TabID] = append(panesByTab[pane.TabID], pane)
 	}
@@ -408,7 +408,7 @@ func preparePRWatchTab(
 	return plan, nil
 }
 
-func missingPRWatchTerminalWarning(tab herdr.Tab) string {
+func missingPRWatchTerminalWarning(tab mux.Tab) string {
 	return fmt.Sprintf(
 		"Herdr did not report a terminal identity for new watcher tab %s pane %s; "+
 			"Relay will preserve it during cleanup rather than risk closing a reused id",
@@ -417,11 +417,11 @@ func missingPRWatchTerminalWarning(tab herdr.Tab) string {
 }
 
 func createPRWatchTab(
-	client herdrRuntimeClient, workspaceID, cwd, label string,
-) (herdr.Tab, error) {
+	client mux.Client, workspaceID, cwd, label string,
+) (mux.Tab, error) {
 	tab, err := client.CreateTab(workspaceID, cwd, label)
 	if err != nil {
-		return herdr.Tab{}, err
+		return mux.Tab{}, err
 	}
 	if tab.WorkspaceID == "" {
 		tab.WorkspaceID = workspaceID
@@ -431,7 +431,7 @@ func createPRWatchTab(
 	}
 	panes, err := client.Panes(workspaceID)
 	if err != nil {
-		return herdr.Tab{}, fmt.Errorf(
+		return mux.Tab{}, fmt.Errorf(
 			"identify newly created PR watcher pane %s in workspace %s: %w",
 			tab.RootPaneID, workspaceID, err,
 		)
@@ -446,20 +446,20 @@ func createPRWatchTab(
 }
 
 func recordedPRWatchTab(
-	client herdrRuntimeClient, workspaceID, slug string, recorded prwatch.State,
-) (herdr.Tab, string, error) {
+	client mux.Client, workspaceID, slug string, recorded prwatch.State,
+) (mux.Tab, string, error) {
 	if reason := recordedPRWatchIdentityPrerequisite(workspaceID, slug, recorded); reason != "" {
-		return herdr.Tab{}, reason, nil
+		return mux.Tab{}, reason, nil
 	}
 	tabs, err := client.Tabs(workspaceID)
 	if err != nil {
-		return herdr.Tab{}, "", err
+		return mux.Tab{}, "", err
 	}
 	panes, err := client.Panes(workspaceID)
 	if err != nil {
-		return herdr.Tab{}, "", err
+		return mux.Tab{}, "", err
 	}
-	panesByTab := make(map[string][]herdr.Pane, len(panes))
+	panesByTab := make(map[string][]mux.Pane, len(panes))
 	for _, pane := range panes {
 		panesByTab[pane.TabID] = append(panesByTab[pane.TabID], pane)
 	}
@@ -468,15 +468,15 @@ func recordedPRWatchTab(
 }
 
 func recordedPRWatchTabFromInventory(
-	tabs []herdr.TabInfo,
-	panesByTab map[string][]herdr.Pane,
+	tabs []mux.TabInfo,
+	panesByTab map[string][]mux.Pane,
 	workspaceID, slug string,
 	recorded prwatch.State,
-) (herdr.Tab, string) {
+) (mux.Tab, string) {
 	if reason := recordedPRWatchIdentityPrerequisite(workspaceID, slug, recorded); reason != "" {
-		return herdr.Tab{}, reason
+		return mux.Tab{}, reason
 	}
-	var tab herdr.TabInfo
+	var tab mux.TabInfo
 	foundTab := false
 	for _, candidate := range tabs {
 		if candidate.ID == recorded.TabID {
@@ -486,34 +486,34 @@ func recordedPRWatchTabFromInventory(
 	}
 	switch {
 	case !foundTab:
-		return herdr.Tab{}, "the recorded tab is no longer present"
+		return mux.Tab{}, "the recorded tab is no longer present"
 	case tab.WorkspaceID != recorded.WorkspaceID:
-		return herdr.Tab{}, fmt.Sprintf(
+		return mux.Tab{}, fmt.Sprintf(
 			"the recorded tab now belongs to workspace %s", tab.WorkspaceID,
 		)
 	case tab.Label != prWatchWorkspaceLabel(slug):
-		return herdr.Tab{}, fmt.Sprintf("the recorded tab is now labeled %q", tab.Label)
+		return mux.Tab{}, fmt.Sprintf("the recorded tab is now labeled %q", tab.Label)
 	case tab.PaneCount != 1:
-		return herdr.Tab{}, fmt.Sprintf("the recorded tab now holds %d panes", tab.PaneCount)
+		return mux.Tab{}, fmt.Sprintf("the recorded tab now holds %d panes", tab.PaneCount)
 	case occupiedHerdrStatus(tab.Status):
-		return herdr.Tab{}, fmt.Sprintf("the recorded tab now has agent status %q", tab.Status)
+		return mux.Tab{}, fmt.Sprintf("the recorded tab now has agent status %q", tab.Status)
 	}
 	panes := panesByTab[recorded.TabID]
 	if len(panes) != 1 {
-		return herdr.Tab{}, fmt.Sprintf("Herdr now lists %d panes for the recorded tab", len(panes))
+		return mux.Tab{}, fmt.Sprintf("Herdr now lists %d panes for the recorded tab", len(panes))
 	}
 	pane := panes[0]
 	switch {
 	case pane.ID != recorded.PaneID:
-		return herdr.Tab{}, fmt.Sprintf("the recorded tab now contains pane %s", pane.ID)
+		return mux.Tab{}, fmt.Sprintf("the recorded tab now contains pane %s", pane.ID)
 	case pane.WorkspaceID != recorded.WorkspaceID:
-		return herdr.Tab{}, fmt.Sprintf("the recorded pane now belongs to workspace %s", pane.WorkspaceID)
+		return mux.Tab{}, fmt.Sprintf("the recorded pane now belongs to workspace %s", pane.WorkspaceID)
 	case pane.TerminalID != recorded.TerminalID:
-		return herdr.Tab{}, fmt.Sprintf("the recorded pane now belongs to terminal %s", pane.TerminalID)
+		return mux.Tab{}, fmt.Sprintf("the recorded pane now belongs to terminal %s", pane.TerminalID)
 	case occupiedHerdrStatus(pane.Status):
-		return herdr.Tab{}, fmt.Sprintf("the recorded pane now has agent status %q", pane.Status)
+		return mux.Tab{}, fmt.Sprintf("the recorded pane now has agent status %q", pane.Status)
 	}
-	return herdr.Tab{
+	return mux.Tab{
 		ID: recorded.TabID, RootPaneID: recorded.PaneID,
 		WorkspaceID: recorded.WorkspaceID, TerminalID: recorded.TerminalID,
 	}, ""
@@ -544,9 +544,9 @@ func recordedPRWatchIdentityPrerequisite(
 // occupiedHerdrStatus reports a tab or pane Herdr sees an agent in. A watcher
 // runs a plain command rather than an agent, so a reusable watcher tab reports
 // no status at all or "unknown"; every other status names something live.
-func occupiedHerdrStatus(status herdr.Status) bool {
+func occupiedHerdrStatus(status mux.Status) bool {
 	switch status {
-	case "", herdr.StatusUnknown:
+	case "", mux.StatusUnknown:
 		return false
 	default:
 		return true

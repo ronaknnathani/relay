@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 )
 
 type recordingTurnRunner struct {
@@ -36,10 +36,10 @@ func (r *recordingTurnRunner) RunTurn(_ context.Context, request TurnRequest) (T
 	return result, err
 }
 
-func idleTL(slug string) []herdr.Agent {
-	return []herdr.Agent{{
+func idleTL(slug string) []mux.Agent {
+	return []mux.Agent{{
 		PaneID: "tl-" + slug, TerminalTitle: "relay:program:" + slug + " - GitHub Copilot",
-		Status: herdr.StatusIdle,
+		Status: mux.StatusIdle,
 	}}
 }
 
@@ -64,7 +64,7 @@ func TestTurnArmsFingerprintOnlyAfterASuccessfulTurn(t *testing.T) {
 		t.Fatalf("successful turn warned: %q", outcome.Warning)
 	}
 	if outcome.Kind != wakeDelivered || !slices.Equal(outcome.Panes, []string{"tl-alpha"}) ||
-		outcome.Status != string(herdr.StatusIdle) {
+		outcome.Status != string(mux.StatusIdle) {
 		t.Fatalf("delivered outcome = %+v", outcome)
 	}
 	if len(runner.requests) != 1 ||
@@ -224,7 +224,7 @@ func TestTurnSuppressesAfterThreeConsecutiveFailuresUntilAttentionChanges(t *tes
 
 func TestTurnGatesOnExactIdleOrDoneTL(t *testing.T) {
 	now := time.Date(2026, 8, 27, 10, 0, 0, 0, time.UTC)
-	for _, status := range []herdr.Status{herdr.StatusIdle, herdr.StatusDone} {
+	for _, status := range []mux.Status{mux.StatusIdle, mux.StatusDone} {
 		state := State{ProgramSlug: "alpha", Reasons: []Reason{}}
 		runner := &recordingTurnRunner{}
 		agents := idleTL("alpha")
@@ -240,7 +240,7 @@ func TestTurnGatesOnExactIdleOrDoneTL(t *testing.T) {
 		}
 	}
 
-	for _, status := range []herdr.Status{herdr.StatusWorking, herdr.StatusBlocked, herdr.StatusUnknown} {
+	for _, status := range []mux.Status{mux.StatusWorking, mux.StatusBlocked, mux.StatusUnknown} {
 		state := State{ProgramSlug: "alpha", Reasons: []Reason{}}
 		runner := &recordingTurnRunner{}
 		agents := idleTL("alpha")
@@ -413,9 +413,9 @@ func TestTurnSkipsAndWarnsWhenTwoLiveTLsClaimTheProgram(t *testing.T) {
 	now := time.Date(2026, 8, 27, 10, 0, 0, 0, time.UTC)
 	state := State{ProgramSlug: "alpha", Reasons: []Reason{}}
 	runner := &recordingTurnRunner{}
-	duplicates := []herdr.Agent{
-		{PaneID: "p1", TerminalTitle: "relay:program:alpha - GitHub Copilot", Status: herdr.StatusIdle},
-		{PaneID: "p2", TerminalTitle: "relay:program:alpha", Status: herdr.StatusWorking},
+	duplicates := []mux.Agent{
+		{PaneID: "p1", TerminalTitle: "relay:program:alpha - GitHub Copilot", Status: mux.StatusIdle},
+		{PaneID: "p2", TerminalTitle: "relay:program:alpha", Status: mux.StatusWorking},
 	}
 
 	outcome := requestTLTurn(

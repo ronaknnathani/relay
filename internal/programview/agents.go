@@ -5,7 +5,7 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux/backend"
 )
 
 // NewHerdrAgentLister returns the current Herdr client when Herdr is installed.
@@ -22,5 +22,5 @@ func NewHerdrAgentListerWithCommandTimeout(
 	if _, err := exec.LookPath("herdr"); err != nil {
 		return nil
 	}
-	return herdr.NewClientWithCommandTimeout(ctx, timeout)
+	return backend.NewClient(ctx, timeout)
 }

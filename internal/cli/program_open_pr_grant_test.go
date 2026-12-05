@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
 	"github.com/ronaknnathani/relay/internal/mailbox"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/program"
 	"github.com/ronaknnathani/relay/internal/programview"
 	"github.com/ronaknnathani/relay/internal/project"
@@ -260,8 +260,8 @@ func TestProgramRevokeOpenPRBusyDoorbellRemainsPending(t *testing.T) {
 	if err := program.Save(program.ManifestPath(program.ActiveDir(), p.Slug), p); err != nil {
 		t.Fatal(err)
 	}
-	client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{{
-		Status: herdr.StatusBlocked, PaneID: "w7:p5",
+	client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{{
+		Status: mux.StatusBlocked, PaneID: "w7:p5",
 		TerminalTitle: "relay:" + manifest.Slug, ForegroundCWD: *manifest.Worktree,
 	}}}}
 	installWorkerFakes(t, client)
@@ -296,8 +296,8 @@ func TestProgramGrantOpenPRHerdrDoorbellIsBestEffort(t *testing.T) {
 		p, item, manifest, _ := createMessageFixture(t)
 		t.Setenv("HERDR_ENV", "1")
 		t.Setenv("HERDR_WORKSPACE_ID", "w7")
-		client := &fakeHerdrClient{agentResponses: [][]herdr.Agent{{{
-			Status: herdr.StatusWorking, PaneID: "w7:p5",
+		client := &fakeHerdrClient{agentResponses: [][]mux.Agent{{{
+			Status: mux.StatusWorking, PaneID: "w7:p5",
 			TerminalTitle: "relay:" + manifest.Slug, ForegroundCWD: *manifest.Worktree,
 		}}}}
 		installWorkerFakes(t, client)
@@ -362,8 +362,8 @@ func TestProgramGrantOpenPRHerdrDoorbellIsBestEffort(t *testing.T) {
 			t.Fatal(err)
 		}
 		client := &fakeHerdrClient{
-			agentResponses: [][]herdr.Agent{{{
-				Status: herdr.StatusIdle, PaneID: "w7:p5",
+			agentResponses: [][]mux.Agent{{{
+				Status: mux.StatusIdle, PaneID: "w7:p5",
 				TerminalTitle: "relay:" + manifest.Slug, CWD: manifest.Repo, ForegroundCWD: pluginDir,
 			}}},
 			promptErr: errors.New("prompt unavailable"),

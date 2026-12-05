@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/patrollock"
 )
 
@@ -138,8 +138,8 @@ func TestPrepareStateForStartQuarantinesCorruptStateAndRunInitializes(t *testing
 			return Target{Slug: slug, Dir: t.TempDir(), PRNumber: 42}, nil
 		},
 		Observe: func(context.Context, Target) (Observation, error) { return merged, nil },
-		Client: &fakeOwnerClient{agents: []herdr.Agent{
-			liveAgent("relay:demo", "pane-owner", herdr.StatusIdle),
+		Client: &fakeOwnerClient{agents: []mux.Agent{
+			liveAgent("relay:demo", "pane-owner", mux.StatusIdle),
 		}},
 		PID: 77, WorkspaceID: "w1", TabID: "t1", PaneID: "p1", TerminalID: "term-1",
 	})

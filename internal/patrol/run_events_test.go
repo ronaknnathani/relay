@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/program"
 	"github.com/ronaknnathani/relay/internal/programview"
 )
@@ -86,10 +86,10 @@ func TestRunPrintsStartTickWakeAndShutdownToStdout(t *testing.T) {
 		done <- Run(ctx, "events", Options{
 			Now: clock.Now, Ticker: func(time.Duration) Ticker { return ticker },
 			BuildSnapshot: attentionSnapshot(programview.DecisionDTO{ID: "d1"}),
-			Agents: patrolAgentListerFunc(func() ([]herdr.Agent, error) {
-				return []herdr.Agent{{
+			Agents: patrolAgentListerFunc(func() ([]mux.Agent, error) {
+				return []mux.Agent{{
 					PaneID: "pC", TerminalTitle: "relay:program:events - GitHub Copilot",
-					Status: herdr.StatusIdle,
+					Status: mux.StatusIdle,
 				}}, nil
 			}),
 			Turns: &recordingTurnRunner{},
@@ -127,27 +127,27 @@ func TestRunPrintsStartTickWakeAndShutdownToStdout(t *testing.T) {
 func TestRunPrintsDegradedWakesToStderrWithoutRinging(t *testing.T) {
 	for _, test := range []struct {
 		name   string
-		agents []herdr.Agent
+		agents []mux.Agent
 		state  func(*recordingTurnRunner) []TurnResult
 		want   string
 	}{
 		{
 			name: "busy",
-			agents: []herdr.Agent{{
-				PaneID: "pA", TerminalTitle: "relay:program:degraded", Status: herdr.StatusWorking,
+			agents: []mux.Agent{{
+				PaneID: "pA", TerminalTitle: "relay:program:degraded", Status: mux.StatusWorking,
 			}},
 			want: "WARN  TL busy pane=pA status=working",
 		},
 		{
 			name:   "absent",
-			agents: []herdr.Agent{},
+			agents: []mux.Agent{},
 			want:   "WARN  TL absent",
 		},
 		{
 			name: "duplicate",
-			agents: []herdr.Agent{
-				{PaneID: "p1", TerminalTitle: "relay:program:degraded", Status: herdr.StatusIdle},
-				{PaneID: "p2", TerminalTitle: "relay:program:degraded", Status: herdr.StatusIdle},
+			agents: []mux.Agent{
+				{PaneID: "p1", TerminalTitle: "relay:program:degraded", Status: mux.StatusIdle},
+				{PaneID: "p2", TerminalTitle: "relay:program:degraded", Status: mux.StatusIdle},
 			},
 			want: "WARN  TL duplicate panes=p1,p2",
 		},
@@ -165,7 +165,7 @@ func TestRunPrintsDegradedWakesToStderrWithoutRinging(t *testing.T) {
 				done <- Run(ctx, "degraded", Options{
 					Now: clock.Now, Ticker: func(time.Duration) Ticker { return ticker },
 					BuildSnapshot: attentionSnapshot(programview.DecisionDTO{ID: "d1"}),
-					Agents: patrolAgentListerFunc(func() ([]herdr.Agent, error) {
+					Agents: patrolAgentListerFunc(func() ([]mux.Agent, error) {
 						return test.agents, nil
 					}),
 					Turns: runner, Out: out, Err: errOut,
@@ -206,9 +206,9 @@ func TestRunPrintsSuppressedWakeToStderr(t *testing.T) {
 		done <- Run(ctx, "suppressed", Options{
 			Now: clock.Now, Ticker: func(time.Duration) Ticker { return ticker },
 			BuildSnapshot: attentionSnapshot(programview.DecisionDTO{ID: "d1"}),
-			Agents: patrolAgentListerFunc(func() ([]herdr.Agent, error) {
-				return []herdr.Agent{{
-					PaneID: "pA", TerminalTitle: "relay:program:suppressed", Status: herdr.StatusIdle,
+			Agents: patrolAgentListerFunc(func() ([]mux.Agent, error) {
+				return []mux.Agent{{
+					PaneID: "pA", TerminalTitle: "relay:program:suppressed", Status: mux.StatusIdle,
 				}}, nil
 			}),
 			Turns: runner, Out: out, Err: errOut,
@@ -302,7 +302,7 @@ func TestRunPrintsHerdrAgentFailureToStderrAndKeepsTicking(t *testing.T) {
 		done <- Run(ctx, "herdr-down", Options{
 			Now: clock.Now, Ticker: func(time.Duration) Ticker { return ticker },
 			BuildSnapshot: attentionSnapshot(programview.DecisionDTO{ID: "d1"}),
-			Agents: patrolAgentListerFunc(func() ([]herdr.Agent, error) {
+			Agents: patrolAgentListerFunc(func() ([]mux.Agent, error) {
 				return nil, errors.New("connection refused")
 			}),
 			Out: out, Err: errOut, Location: testDisplayZone,
@@ -338,7 +338,7 @@ func TestRunPrintsNothingForEarlyTickerWakeups(t *testing.T) {
 		done <- Run(ctx, "quiet", Options{
 			Now: clock.Now, Ticker: func(time.Duration) Ticker { return ticker },
 			BuildSnapshot: attentionSnapshot(),
-			Agents: patrolAgentListerFunc(func() ([]herdr.Agent, error) {
+			Agents: patrolAgentListerFunc(func() ([]mux.Agent, error) {
 				return nil, nil
 			}),
 			Out: out, Err: errOut,
@@ -447,10 +447,10 @@ func TestRunStopsWhenAnEventCannotBeWritten(t *testing.T) {
 				done <- Run(context.Background(), "broken-writer", Options{
 					Now: clock.Now, Ticker: func(time.Duration) Ticker { return ticker },
 					BuildSnapshot: attentionSnapshot(programview.DecisionDTO{ID: "d1"}),
-					Agents: patrolAgentListerFunc(func() ([]herdr.Agent, error) {
-						return []herdr.Agent{{
+					Agents: patrolAgentListerFunc(func() ([]mux.Agent, error) {
+						return []mux.Agent{{
 							PaneID: "pA", TerminalTitle: "relay:program:broken-writer",
-							Status: herdr.StatusIdle,
+							Status: mux.StatusIdle,
 						}}, nil
 					}),
 					Turns: &recordingTurnRunner{},
@@ -540,10 +540,10 @@ func TestRunStampsThePaneLocallyAndKeepsTheRecordInUTC(t *testing.T) {
 		done <- Run(ctx, "zones", Options{
 			Now: clock.Now, Ticker: func(time.Duration) Ticker { return ticker },
 			BuildSnapshot: attentionSnapshot(programview.DecisionDTO{ID: "d1"}),
-			Agents: patrolAgentListerFunc(func() ([]herdr.Agent, error) {
-				return []herdr.Agent{{
+			Agents: patrolAgentListerFunc(func() ([]mux.Agent, error) {
+				return []mux.Agent{{
 					PaneID: "pC", TerminalTitle: "relay:program:zones - GitHub Copilot",
-					Status: herdr.StatusIdle,
+					Status: mux.StatusIdle,
 				}}, nil
 			}),
 			Turns: &recordingTurnRunner{},

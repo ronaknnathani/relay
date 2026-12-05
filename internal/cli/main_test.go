@@ -3,6 +3,8 @@ package cli
 import (
 	"os"
 	"testing"
+
+	"github.com/ronaknnathani/relay/internal/mux"
 )
 
 // TestMain isolates the suite from the developer's own Herdr session so managed
@@ -15,7 +17,7 @@ func TestMain(m *testing.M) {
 		}
 	}
 	herdrAvailable = func() bool { return false }
-	newHerdrClient = func() herdrRuntimeClient {
+	newHerdrClient = func() mux.Client {
 		panic("test used the real Herdr client; install managed Herdr fakes first")
 	}
 	os.Exit(m.Run())

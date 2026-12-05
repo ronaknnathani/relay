@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/program"
 	"github.com/ronaknnathani/relay/internal/project"
 )
@@ -20,26 +20,26 @@ import (
 // decide which of two sessions to wake. Neither is discovered until an owner
 // wake is finally attempted, hours later, in a pane nobody is reading — so
 // starting one is refused up front, before any tab is created.
-func RequireLiveOwner(agents []herdr.Agent, mode Mode, projectSlug, ownerSlug string) (herdr.Agent, error) {
-	owner, err := herdr.FindLiveProjectOwner(agents, ownerSlug)
+func RequireLiveOwner(agents []mux.Agent, mode Mode, projectSlug, ownerSlug string) (mux.Agent, error) {
+	owner, err := mux.FindLiveProjectOwner(agents, ownerSlug)
 	if err == nil {
 		return owner, nil
 	}
-	var duplicate *herdr.DuplicateProjectOwnerError
+	var duplicate *mux.DuplicateProjectOwnerError
 	if errors.As(err, &duplicate) {
-		return herdr.Agent{}, fmt.Errorf(
+		return mux.Agent{}, fmt.Errorf(
 			"cannot start a pr watcher for project %q: %w", projectSlug, err,
 		)
 	}
 	if mode == ModeStack {
-		return herdr.Agent{}, fmt.Errorf(
+		return mux.Agent{}, fmt.Errorf(
 			"cannot start a pr watcher for project %q: %w; "+
 				"a stack watcher wakes the orchestrator session titled \"relay:%s\", "+
 				"so start it from the orchestrator's own workspace with that session live",
 			projectSlug, err, ownerSlug,
 		)
 	}
-	return herdr.Agent{}, fmt.Errorf(
+	return mux.Agent{}, fmt.Errorf(
 		"cannot start a pr watcher for project %q: %w; "+
 			"a %s watcher wakes the live session titled \"relay:%s\", and a watcher with no owner "+
 			"would observe the pull request forever and hand its work to nobody. "+

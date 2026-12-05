@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/programview"
 )
 
@@ -632,12 +632,12 @@ func TestGitHubCacheIsolatesPullRequestURLsByLocalRepository(t *testing.T) {
 func TestAgentCacheTTLStaleFallbackAndRecovery(t *testing.T) {
 	now := time.Date(2026, 8, 25, 16, 0, 0, 0, time.UTC)
 	var calls int
-	lister := agentListerFunc(func() ([]herdr.Agent, error) {
+	lister := agentListerFunc(func() ([]mux.Agent, error) {
 		calls++
 		if calls == 2 {
 			return nil, errors.New("refresh failed")
 		}
-		return []herdr.Agent{{PaneID: fmt.Sprintf("pane-%d", calls)}}, nil
+		return []mux.Agent{{PaneID: fmt.Sprintf("pane-%d", calls)}}, nil
 	})
 	cache := newAgentCache(lister, 12*time.Second, func() time.Time { return now })
 
@@ -684,9 +684,9 @@ func (f fetcherFunc) Fetch(ctx context.Context, repo, ref string) (programview.P
 	return f(ctx, repo, ref)
 }
 
-type agentListerFunc func() ([]herdr.Agent, error)
+type agentListerFunc func() ([]mux.Agent, error)
 
-func (f agentListerFunc) Agents() ([]herdr.Agent, error) {
+func (f agentListerFunc) Agents() ([]mux.Agent, error) {
 	return f()
 }
 

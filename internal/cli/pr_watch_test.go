@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/project"
 	"github.com/ronaknnathani/relay/internal/prwatch"
 	"github.com/spf13/cobra"
@@ -37,8 +37,8 @@ func runPRCommand(t *testing.T, args ...string) (string, error) {
 func installPRWatchFakes(t *testing.T, client *fakeHerdrClient) {
 	t.Helper()
 	previous := struct {
-		herdrClient  func() herdrRuntimeClient
-		patrolClient func(context.Context) herdrRuntimeClient
+		herdrClient  func() mux.Client
+		patrolClient func(context.Context) mux.Client
 		available    func() bool
 		running      func(string) (bool, error)
 		read         func(string) (prwatch.State, error)
@@ -48,7 +48,7 @@ func installPRWatchFakes(t *testing.T, client *fakeHerdrClient) {
 		run          func(context.Context, string, prwatch.Options) error
 		tick         func(context.Context, string, prwatch.Options) (prwatch.Digest, error)
 		locate       func(string) (prwatch.Target, error)
-		owner        func([]herdr.Agent, prwatch.Mode, string, string) (herdr.Agent, error)
+		owner        func([]mux.Agent, prwatch.Mode, string, string) (mux.Agent, error)
 		managed      func(string) error
 		now          func() time.Time
 		sleep        func(time.Duration)
@@ -75,8 +75,8 @@ func installPRWatchFakes(t *testing.T, client *fakeHerdrClient) {
 		current, _ := prWatchReadState(slug)
 		return mutate(current)
 	}
-	newHerdrClient = func() herdrRuntimeClient { return client }
-	newPatrolHerdrClient = func(context.Context) herdrRuntimeClient { return client }
+	newHerdrClient = func() mux.Client { return client }
+	newPatrolHerdrClient = func(context.Context) mux.Client { return client }
 	herdrAvailable = func() bool { return true }
 	now := time.Unix(100, 0)
 	prWatchNow = func() time.Time { return now }
@@ -155,8 +155,8 @@ func TestPRWatchStartCreatesAWatcherTabAndRunsTheHiddenProcess(t *testing.T) {
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "workspace-1")
 	client := &fakeHerdrClient{
-		tab:            herdr.Tab{ID: "tab-1", RootPaneID: "pane-1", TerminalID: "term-1"},
-		agentResponses: [][]herdr.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
+		tab:            mux.Tab{ID: "tab-1", RootPaneID: "pane-1", TerminalID: "term-1"},
+		agentResponses: [][]mux.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
 	}
 	installPRWatchFakes(t, client)
 	launch := &prWatchLaunch{
@@ -200,11 +200,11 @@ func TestPRWatchStartCreatesAWatcherTabAndRunsTheHiddenProcess(t *testing.T) {
 // the current workspace, with a runtime record that prefers the first.
 func installPRWatchStaleTabs(t *testing.T, client *fakeHerdrClient) *prWatchLaunch {
 	t.Helper()
-	client.tabs = []herdr.TabInfo{
+	client.tabs = []mux.TabInfo{
 		{ID: "tab-stale", WorkspaceID: "workspace-1", Label: "relay-pr-watch:demo", PaneCount: 1},
 		{ID: "tab-duplicate", WorkspaceID: "workspace-1", Label: "relay-pr-watch:demo", PaneCount: 1},
 	}
-	client.panes = []herdr.Pane{
+	client.panes = []mux.Pane{
 		{ID: "pane-stale", TabID: "tab-stale", WorkspaceID: "workspace-1", TerminalID: "term-stale"},
 		{ID: "pane-duplicate", TabID: "tab-duplicate", WorkspaceID: "workspace-1", TerminalID: "term-duplicate"},
 	}
@@ -229,7 +229,7 @@ func TestPRWatchStartReusesOnlyTheExactRecordedWatcherTab(t *testing.T) {
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "workspace-1")
 	client := &fakeHerdrClient{
-		agentResponses: [][]herdr.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
+		agentResponses: [][]mux.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
 	}
 
 	installPRWatchFakes(t, client)
@@ -271,26 +271,26 @@ func TestPRWatchStartReusesOnlyTheExactRecordedWatcherTab(t *testing.T) {
 func TestPRWatchStartPreservesWatcherTabsItCannotProveStale(t *testing.T) {
 	for _, test := range []struct {
 		name        string
-		tab         herdr.TabInfo
-		panes       []herdr.Pane
+		tab         mux.TabInfo
+		panes       []mux.Pane
 		wantWarning string
 	}{
 		{
 			name: "active agent",
-			tab: herdr.TabInfo{
+			tab: mux.TabInfo{
 				ID: "tab-live", WorkspaceID: "workspace-1",
-				Label: "relay-pr-watch:demo", PaneCount: 1, Status: herdr.StatusWorking,
+				Label: "relay-pr-watch:demo", PaneCount: 1, Status: mux.StatusWorking,
 			},
-			panes:       []herdr.Pane{{ID: "pane-live", TabID: "tab-live", WorkspaceID: "workspace-1"}},
+			panes:       []mux.Pane{{ID: "pane-live", TabID: "tab-live", WorkspaceID: "workspace-1"}},
 			wantWarning: `its agent status is "working"`,
 		},
 		{
 			name: "multiple panes",
-			tab: herdr.TabInfo{
+			tab: mux.TabInfo{
 				ID: "tab-split", WorkspaceID: "workspace-1",
 				Label: "relay-pr-watch:demo", PaneCount: 2,
 			},
-			panes: []herdr.Pane{
+			panes: []mux.Pane{
 				{ID: "pane-split-1", TabID: "tab-split", WorkspaceID: "workspace-1"},
 				{ID: "pane-split-2", TabID: "tab-split", WorkspaceID: "workspace-1"},
 			},
@@ -298,7 +298,7 @@ func TestPRWatchStartPreservesWatcherTabsItCannotProveStale(t *testing.T) {
 		},
 		{
 			name: "missing pane",
-			tab: herdr.TabInfo{
+			tab: mux.TabInfo{
 				ID: "tab-empty", WorkspaceID: "workspace-1",
 				Label: "relay-pr-watch:demo", PaneCount: 1,
 			},
@@ -307,30 +307,30 @@ func TestPRWatchStartPreservesWatcherTabsItCannotProveStale(t *testing.T) {
 		},
 		{
 			name: "another workspace",
-			tab: herdr.TabInfo{
+			tab: mux.TabInfo{
 				ID: "tab-elsewhere", WorkspaceID: "workspace-2",
 				Label: "relay-pr-watch:demo", PaneCount: 1,
 			},
-			panes:       []herdr.Pane{{ID: "pane-elsewhere", TabID: "tab-elsewhere", WorkspaceID: "workspace-2"}},
+			panes:       []mux.Pane{{ID: "pane-elsewhere", TabID: "tab-elsewhere", WorkspaceID: "workspace-2"}},
 			wantWarning: "it belongs to workspace workspace-2",
 		},
 		{
 			name: "unattributed workspace",
-			tab: herdr.TabInfo{
+			tab: mux.TabInfo{
 				ID: "tab-unknown", Label: "relay-pr-watch:demo", PaneCount: 1,
 			},
-			panes:       []herdr.Pane{{ID: "pane-unknown", TabID: "tab-unknown", WorkspaceID: "workspace-1"}},
+			panes:       []mux.Pane{{ID: "pane-unknown", TabID: "tab-unknown", WorkspaceID: "workspace-1"}},
 			wantWarning: "Herdr did not report which workspace owns it",
 		},
 		{
 			name: "occupied pane",
-			tab: herdr.TabInfo{
+			tab: mux.TabInfo{
 				ID: "tab-busy-pane", WorkspaceID: "workspace-1",
 				Label: "relay-pr-watch:demo", PaneCount: 1,
 			},
-			panes: []herdr.Pane{{
+			panes: []mux.Pane{{
 				ID: "pane-busy", TabID: "tab-busy-pane",
-				WorkspaceID: "workspace-1", Status: herdr.StatusIdle,
+				WorkspaceID: "workspace-1", Status: mux.StatusIdle,
 			}},
 			wantWarning: `its pane pane-busy has agent status "idle"`,
 		},
@@ -340,10 +340,10 @@ func TestPRWatchStartPreservesWatcherTabsItCannotProveStale(t *testing.T) {
 			t.Setenv("HERDR_ENV", "1")
 			t.Setenv("HERDR_WORKSPACE_ID", "workspace-1")
 			client := &fakeHerdrClient{
-				tab:            herdr.Tab{ID: "tab-fresh", RootPaneID: "pane-fresh", TerminalID: "term-fresh"},
-				tabs:           []herdr.TabInfo{test.tab},
+				tab:            mux.Tab{ID: "tab-fresh", RootPaneID: "pane-fresh", TerminalID: "term-fresh"},
+				tabs:           []mux.TabInfo{test.tab},
 				panes:          test.panes,
-				agentResponses: [][]herdr.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
+				agentResponses: [][]mux.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
 			}
 			installPRWatchFakes(t, client)
 			launch := &prWatchLaunch{
@@ -388,16 +388,16 @@ func TestPRWatchStartQuarantinesCorruptStateBeforeLaunching(t *testing.T) {
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "workspace-1")
 	client := &fakeHerdrClient{
-		tab: herdr.Tab{
+		tab: mux.Tab{
 			ID: "tab-fresh", RootPaneID: "pane-fresh", TerminalID: "term-fresh",
 		},
-		tabs: []herdr.TabInfo{
+		tabs: []mux.TabInfo{
 			{ID: "tab-stale", WorkspaceID: "workspace-1", Label: "relay-pr-watch:demo", PaneCount: 1},
 		},
-		panes: []herdr.Pane{{
+		panes: []mux.Pane{{
 			ID: "pane-stale", TabID: "tab-stale", WorkspaceID: "workspace-1", TerminalID: "term-stale",
 		}},
-		agentResponses: [][]herdr.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
+		agentResponses: [][]mux.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
 	}
 	installPRWatchFakes(t, client)
 	if err := os.MkdirAll(prwatch.RuntimeDir("demo"), 0o700); err != nil {
@@ -447,8 +447,8 @@ func TestPRWatchStartSerializesConcurrentStarts(t *testing.T) {
 	t.Setenv("HERDR_WORKSPACE_ID", "workspace-1")
 	client := &concurrentHerdrClient{
 		fakeHerdrClient: fakeHerdrClient{
-			tab:            herdr.Tab{ID: "tab-fresh", RootPaneID: "pane-fresh", TerminalID: "term-fresh"},
-			agentResponses: [][]herdr.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
+			tab:            mux.Tab{ID: "tab-fresh", RootPaneID: "pane-fresh", TerminalID: "term-fresh"},
+			agentResponses: [][]mux.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
 		},
 		// Listing tabs is slow enough that an unserialized second start would
 		// inventory the workspace before the first has launched anything.
@@ -456,7 +456,7 @@ func TestPRWatchStartSerializesConcurrentStarts(t *testing.T) {
 	}
 
 	installPRWatchFakes(t, &client.fakeHerdrClient)
-	newHerdrClient = func() herdrRuntimeClient { return client }
+	newHerdrClient = func() mux.Client { return client }
 	installPRWatchStaleTabs(t, &client.fakeHerdrClient)
 	prWatchSleep = func(time.Duration) {}
 
@@ -509,20 +509,20 @@ type concurrentHerdrClient struct {
 	closes    int
 }
 
-func (c *concurrentHerdrClient) Tabs(workspaceID string) ([]herdr.TabInfo, error) {
+func (c *concurrentHerdrClient) Tabs(workspaceID string) ([]mux.TabInfo, error) {
 	time.Sleep(c.listDelay)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.fakeHerdrClient.Tabs(workspaceID)
 }
 
-func (c *concurrentHerdrClient) Panes(workspaceID string) ([]herdr.Pane, error) {
+func (c *concurrentHerdrClient) Panes(workspaceID string) ([]mux.Pane, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.fakeHerdrClient.Panes(workspaceID)
 }
 
-func (c *concurrentHerdrClient) CreateTab(workspaceID, cwd, label string) (herdr.Tab, error) {
+func (c *concurrentHerdrClient) CreateTab(workspaceID, cwd, label string) (mux.Tab, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.creates++
@@ -543,7 +543,7 @@ func (c *concurrentHerdrClient) RunPane(paneID, command string) error {
 	return c.fakeHerdrClient.RunPane(paneID, command)
 }
 
-func (c *concurrentHerdrClient) Agents() ([]herdr.Agent, error) {
+func (c *concurrentHerdrClient) Agents() ([]mux.Agent, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.fakeHerdrClient.Agents()
@@ -560,7 +560,7 @@ func (c *concurrentHerdrClient) calls(counter *int) int {
 // this is exactly the shape of a `deliver-pr` sub-agent inside a stack run,
 // whose surrounding pane belongs to the orchestrator, not to the child project.
 func TestPRWatchStartRefusesWithoutExactlyOneLiveOwner(t *testing.T) {
-	for name, agents := range map[string][]herdr.Agent{
+	for name, agents := range map[string][]mux.Agent{
 		"no live owner": {{TerminalTitle: "relay:stack-run", PaneID: "pane-stack"}},
 		"duplicate owners": {
 			{TerminalTitle: "relay:demo", PaneID: "pane-a"},
@@ -572,8 +572,8 @@ func TestPRWatchStartRefusesWithoutExactlyOneLiveOwner(t *testing.T) {
 			t.Setenv("HERDR_ENV", "1")
 			t.Setenv("HERDR_WORKSPACE_ID", "workspace-1")
 			client := &fakeHerdrClient{
-				tab:            herdr.Tab{ID: "tab-1", RootPaneID: "pane-1"},
-				agentResponses: [][]herdr.Agent{agents},
+				tab:            mux.Tab{ID: "tab-1", RootPaneID: "pane-1"},
+				agentResponses: [][]mux.Agent{agents},
 			}
 			installPRWatchFakes(t, client)
 			prWatchIsRunning = func(string) (bool, error) { return false, nil }
@@ -600,8 +600,8 @@ func TestPRWatchStartValidatesManagedInvariantsBeforeCreatingATab(t *testing.T) 
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "workspace-1")
 	client := &fakeHerdrClient{
-		tab:            herdr.Tab{ID: "tab-1", RootPaneID: "pane-1"},
-		agentResponses: [][]herdr.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
+		tab:            mux.Tab{ID: "tab-1", RootPaneID: "pane-1"},
+		agentResponses: [][]mux.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
 	}
 	installPRWatchFakes(t, client)
 	prWatchIsRunning = func(string) (bool, error) { return false, nil }
@@ -1115,11 +1115,11 @@ func testRecordedWatcherState(slug, tabID, paneID, terminalID string) prwatch.St
 }
 
 func installFakeWatcherInventory(client *fakeHerdrClient, state prwatch.State) {
-	client.tabs = []herdr.TabInfo{{
+	client.tabs = []mux.TabInfo{{
 		ID: state.TabID, WorkspaceID: state.WorkspaceID,
 		Label: prWatchWorkspaceLabel(state.Project), PaneCount: 1,
 	}}
-	client.panes = []herdr.Pane{{
+	client.panes = []mux.Pane{{
 		ID: state.PaneID, TabID: state.TabID,
 		WorkspaceID: state.WorkspaceID, TerminalID: state.TerminalID,
 	}}
@@ -1392,30 +1392,30 @@ func TestPRWatchStartPreservesRecordedTabReplacedBeforeReuse(t *testing.T) {
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "workspace-1")
 	recorded := testRecordedWatcherState("demo", "tab-stale", "pane-stale", "term-original")
-	validTabs := []herdr.TabInfo{{
+	validTabs := []mux.TabInfo{{
 		ID: recorded.TabID, WorkspaceID: recorded.WorkspaceID,
 		Label: prWatchWorkspaceLabel("demo"), PaneCount: 1,
 	}}
 	tabCalls := 0
 	client := &fakeHerdrClient{
-		tab: herdr.Tab{
+		tab: mux.Tab{
 			ID: "tab-fresh", RootPaneID: "pane-fresh", TerminalID: "term-fresh",
 		},
-		tabsHook: func(string) ([]herdr.TabInfo, error) {
+		tabsHook: func(string) ([]mux.TabInfo, error) {
 			tabCalls++
 			return validTabs, nil
 		},
-		panesHook: func(string) ([]herdr.Pane, error) {
+		panesHook: func(string) ([]mux.Pane, error) {
 			terminal := "term-original"
 			if tabCalls > 1 {
 				terminal = "term-replacement"
 			}
-			return []herdr.Pane{{
+			return []mux.Pane{{
 				ID: recorded.PaneID, TabID: recorded.TabID,
 				WorkspaceID: recorded.WorkspaceID, TerminalID: terminal,
 			}}, nil
 		},
-		agentResponses: [][]herdr.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
+		agentResponses: [][]mux.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
 	}
 	installPRWatchFakes(t, client)
 	launch := &prWatchLaunch{
@@ -1575,18 +1575,18 @@ func TestPRWatchStartPreservesARepurposedRecordedSinglePaneTab(t *testing.T) {
 	t.Setenv("HERDR_WORKSPACE_ID", "workspace-1")
 	recorded := testRecordedWatcherState("demo", "tab-recorded", "pane-recorded", "term-recorded")
 	client := &fakeHerdrClient{
-		tab: herdr.Tab{
+		tab: mux.Tab{
 			ID: "tab-fresh", RootPaneID: "pane-fresh", TerminalID: "term-fresh",
 		},
-		tabs: []herdr.TabInfo{{
+		tabs: []mux.TabInfo{{
 			ID: recorded.TabID, WorkspaceID: recorded.WorkspaceID,
 			Label: "My shell", PaneCount: 1,
 		}},
-		panes: []herdr.Pane{{
+		panes: []mux.Pane{{
 			ID: recorded.PaneID, TabID: recorded.TabID,
 			WorkspaceID: recorded.WorkspaceID, TerminalID: recorded.TerminalID,
 		}},
-		agentResponses: [][]herdr.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
+		agentResponses: [][]mux.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
 	}
 	installPRWatchFakes(t, client)
 	launch := &prWatchLaunch{
@@ -1621,7 +1621,7 @@ func TestPRWatchStartReportsLaunchFailureWithoutClosingLabelOnlyTabs(t *testing.
 	t.Setenv("HERDR_WORKSPACE_ID", "workspace-1")
 	recorded := testRecordedWatcherState("demo", "tab-recorded", "pane-recorded", "term-recorded")
 	client := &fakeHerdrClient{
-		tabs: []herdr.TabInfo{
+		tabs: []mux.TabInfo{
 			{
 				ID: recorded.TabID, WorkspaceID: recorded.WorkspaceID,
 				Label: prWatchWorkspaceLabel("demo"), PaneCount: 1,
@@ -1631,7 +1631,7 @@ func TestPRWatchStartReportsLaunchFailureWithoutClosingLabelOnlyTabs(t *testing.
 				Label: prWatchWorkspaceLabel("demo"), PaneCount: 1,
 			},
 		},
-		panes: []herdr.Pane{
+		panes: []mux.Pane{
 			{
 				ID: recorded.PaneID, TabID: recorded.TabID,
 				WorkspaceID: recorded.WorkspaceID, TerminalID: recorded.TerminalID,
@@ -1641,7 +1641,7 @@ func TestPRWatchStartReportsLaunchFailureWithoutClosingLabelOnlyTabs(t *testing.
 				WorkspaceID: "workspace-1", TerminalID: "term-label-only",
 			},
 		},
-		agentResponses: [][]herdr.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
+		agentResponses: [][]mux.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
 	}
 	installPRWatchFakes(t, client)
 	launch := &prWatchLaunch{stale: recorded}
@@ -1672,21 +1672,21 @@ func TestPRWatchStartPreservesRecordedTabWhenReuseRevalidationFails(t *testing.T
 	recorded := testRecordedWatcherState("demo", "tab-recorded", "pane-recorded", "term-recorded")
 	paneCalls := 0
 	client := &fakeHerdrClient{
-		tabs: []herdr.TabInfo{{
+		tabs: []mux.TabInfo{{
 			ID: recorded.TabID, WorkspaceID: recorded.WorkspaceID,
 			Label: prWatchWorkspaceLabel("demo"), PaneCount: 1,
 		}},
-		panesHook: func(string) ([]herdr.Pane, error) {
+		panesHook: func(string) ([]mux.Pane, error) {
 			paneCalls++
 			if paneCalls == 2 {
 				return nil, errors.New("Herdr inventory unavailable")
 			}
-			return []herdr.Pane{{
+			return []mux.Pane{{
 				ID: recorded.PaneID, TabID: recorded.TabID,
 				WorkspaceID: recorded.WorkspaceID, TerminalID: recorded.TerminalID,
 			}}, nil
 		},
-		agentResponses: [][]herdr.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
+		agentResponses: [][]mux.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
 	}
 	installPRWatchFakes(t, client)
 	launch := &prWatchLaunch{stale: recorded}
@@ -1708,10 +1708,10 @@ func TestPRWatchStartWaitsForConcurrentStopBeforeCheckingLiveness(t *testing.T) 
 	t.Setenv("HERDR_ENV", "1")
 	t.Setenv("HERDR_WORKSPACE_ID", "workspace-1")
 	client := &fakeHerdrClient{
-		tab: herdr.Tab{
+		tab: mux.Tab{
 			ID: "tab-fresh", RootPaneID: "pane-fresh", TerminalID: "term-fresh",
 		},
-		agentResponses: [][]herdr.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
+		agentResponses: [][]mux.Agent{{{TerminalTitle: "relay:demo", PaneID: "pane-owner"}}},
 	}
 	installPRWatchFakes(t, client)
 

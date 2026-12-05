@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/program"
 	"github.com/ronaknnathani/relay/internal/programview"
 )
@@ -192,7 +192,7 @@ func TestRunKeepsTickingWhenHerdrBecomesUnavailable(t *testing.T) {
 		done <- Run(ctx, "herdr-degraded", Options{
 			Now: clock.Now, Ticker: func(time.Duration) Ticker { return ticker },
 			BuildSnapshot: builder,
-			Agents: patrolAgentListerFunc(func() ([]herdr.Agent, error) {
+			Agents: patrolAgentListerFunc(func() ([]mux.Agent, error) {
 				return nil, errors.New("herdr unavailable")
 			}),
 		})
@@ -302,10 +302,10 @@ func TestRunKeepsTickingWhenBoundedTurnsFail(t *testing.T) {
 			}},
 		}, nil
 	}
-	agents := patrolAgentListerFunc(func() ([]herdr.Agent, error) {
-		return []herdr.Agent{{
+	agents := patrolAgentListerFunc(func() ([]mux.Agent, error) {
+		return []mux.Agent{{
 			PaneID: "tl", TerminalTitle: "relay:program:doorbell-degraded",
-			Status: herdr.StatusIdle,
+			Status: mux.StatusIdle,
 		}}, nil
 	})
 	runner := &recordingTurnRunner{
@@ -381,13 +381,13 @@ func TestRunClearsNotificationStateOnDrainBeforeHerdrFailure(t *testing.T) {
 		}, nil
 	}
 	var agentCalls atomic.Int32
-	agents := patrolAgentListerFunc(func() ([]herdr.Agent, error) {
+	agents := patrolAgentListerFunc(func() ([]mux.Agent, error) {
 		if agentCalls.Add(1) == 2 {
 			return nil, errors.New("herdr unavailable during drain")
 		}
-		return []herdr.Agent{{
+		return []mux.Agent{{
 			PaneID: "tl", TerminalTitle: "relay:program:drain-recur",
-			Status: herdr.StatusIdle,
+			Status: mux.StatusIdle,
 		}}, nil
 	})
 	runner := &recordingTurnRunner{}
@@ -452,7 +452,7 @@ func TestRunStopsCleanlyWhenActiveProgramIsArchived(t *testing.T) {
 	go func() {
 		done <- Run(context.Background(), p.Slug, Options{
 			Now: clock.Now, Ticker: func(time.Duration) Ticker { return ticker },
-			Agents: patrolAgentListerFunc(func() ([]herdr.Agent, error) { return []herdr.Agent{}, nil }),
+			Agents: patrolAgentListerFunc(func() ([]mux.Agent, error) { return []mux.Agent{}, nil }),
 		})
 	}()
 	waitForPatrolState(t, p.Slug, func(state State) bool {

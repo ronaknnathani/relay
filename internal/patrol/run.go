@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/programview"
 )
 
@@ -241,16 +241,16 @@ func safeTick(slug string, options Options) (observation Observation, errorClass
 	return observation, "", nil
 }
 
-func listAgents(lister programview.AgentLister) ([]herdr.Agent, error) {
+func listAgents(lister programview.AgentLister) ([]mux.Agent, error) {
 	if lister == nil {
-		return []herdr.Agent{}, nil
+		return []mux.Agent{}, nil
 	}
 	agents, err := lister.Agents()
 	if err != nil {
 		return nil, fmt.Errorf("list Herdr agents for patrol: %w", err)
 	}
 	if agents == nil {
-		return []herdr.Agent{}, nil
+		return []mux.Agent{}, nil
 	}
 	return agents, nil
 }

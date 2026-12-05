@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
 	"github.com/ronaknnathani/relay/internal/mailbox"
+	"github.com/ronaknnathani/relay/internal/mux"
 	"github.com/ronaknnathani/relay/internal/program"
 	"github.com/ronaknnathani/relay/internal/project"
 	"github.com/ronaknnathani/relay/internal/prwatch"
@@ -183,8 +183,8 @@ func TestBuildPopulatesProgramDetailAndDegradesPerSource(t *testing.T) {
 	github := fetcherFunc(func(_ context.Context, _, ref string) (PullRequestDTO, error) {
 		return PullRequestDTO{Number: 42, Ref: ref, URL: prURL, State: "open", Checks: "passing"}, nil
 	})
-	agents := agentListerFunc(func() ([]herdr.Agent, error) {
-		return []herdr.Agent{{Status: herdr.StatusWorking, PaneID: "p1", CWD: worktree}}, nil
+	agents := agentListerFunc(func() ([]mux.Agent, error) {
+		return []mux.Agent{{Status: mux.StatusWorking, PaneID: "p1", CWD: worktree}}, nil
 	})
 
 	got, err := Build(p.Slug, Options{
@@ -299,7 +299,7 @@ func TestBuildLocalOnlySkipsExternalSourcesAndKeepsLocalProgramArtifacts(t *test
 			githubCalls++
 			return PRStateOpen, true
 		}),
-		Agents: agentListerFunc(func() ([]herdr.Agent, error) {
+		Agents: agentListerFunc(func() ([]mux.Agent, error) {
 			agentCalls++
 			return nil, nil
 		}),
@@ -457,9 +457,9 @@ func (f fetcherFunc) Fetch(ctx context.Context, repo, ref string) (PullRequestDT
 	return f(ctx, repo, ref)
 }
 
-type agentListerFunc func() ([]herdr.Agent, error)
+type agentListerFunc func() ([]mux.Agent, error)
 
-func (f agentListerFunc) Agents() ([]herdr.Agent, error) {
+func (f agentListerFunc) Agents() ([]mux.Agent, error) {
 	return f()
 }
 
@@ -468,7 +468,7 @@ type provenanceAgentLister struct {
 	err    error
 }
 
-func (l provenanceAgentLister) Agents() ([]herdr.Agent, error) {
+func (l provenanceAgentLister) Agents() ([]mux.Agent, error) {
 	return l.result.Agents, l.err
 }
 
@@ -559,8 +559,8 @@ func TestBuildUsesStalePRAndReportsDegradedSources(t *testing.T) {
 			}, errors.New("gh unavailable")
 		}),
 		Agents: provenanceAgentLister{
-			result: AgentSnapshot{Agents: []herdr.Agent{{
-				Status: herdr.StatusWorking, PaneID: "pane-stale", CWD: worktree,
+			result: AgentSnapshot{Agents: []mux.Agent{{
+				Status: mux.StatusWorking, PaneID: "pane-stale", CWD: worktree,
 			}}, Stale: true, FetchedAt: at, StaleReason: "herdr unavailable"},
 			err: errors.New("herdr unavailable"),
 		},

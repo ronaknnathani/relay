@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ronaknnathani/relay/internal/herdr"
+	"github.com/ronaknnathani/relay/internal/mux"
 )
 
 // rearmInterval rings the live tech lead again for unchanged attention without
@@ -102,12 +102,12 @@ func requestTLTurn(
 	ctx context.Context,
 	state *State,
 	observation Observation,
-	agents []herdr.Agent,
+	agents []mux.Agent,
 	runner TurnRunner,
 	notifier Notifier,
 	now time.Time,
 ) turnOutcome {
-	tl, tlErr := herdr.FindLiveTL(agents, observation.ProgramSlug)
+	tl, tlErr := mux.FindLiveTL(agents, observation.ProgramSlug)
 	// Tech lead presence means exactly one identified owner. Zero owners and two
 	// rival owners are both reported as absent, because neither state gives the
 	// patrol a tech lead it may act beside.
@@ -116,7 +116,7 @@ func requestTLTurn(
 	if tlErr == nil {
 		found.Panes = []string{tl.PaneID}
 	}
-	if duplicates := new(herdr.DuplicateTLError); errors.As(tlErr, &duplicates) {
+	if duplicates := new(mux.DuplicateTLError); errors.As(tlErr, &duplicates) {
 		found.Panes = append([]string(nil), duplicates.PaneIDs...)
 	}
 	outcome := func(kind wakeKind, warning string) turnOutcome {
@@ -140,7 +140,7 @@ func requestTLTurn(
 		))
 	}
 	if tlErr != nil {
-		if errors.Is(tlErr, herdr.ErrNoLiveTL) {
+		if errors.Is(tlErr, mux.ErrNoLiveTL) {
 			return outcome(wakeAbsent, "")
 		}
 		// Ambiguous tech lead ownership is not a silent skip: the CEO has to
@@ -152,7 +152,7 @@ func requestTLTurn(
 		))
 	}
 	switch tl.Status {
-	case herdr.StatusIdle, herdr.StatusDone:
+	case mux.StatusIdle, mux.StatusDone:
 	default:
 		// A working tech lead is already awake: the attention stays pending and
 		// the next tick rings it once it goes idle.
