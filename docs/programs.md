@@ -130,11 +130,13 @@ require Herdr.
 
 ### Agent status under Rex
 
-Under Rex, agent status comes from the agent itself. The agent writes native OSC 7501 reports to its
+Rex support for managed programs is in progress; today they run only under Herdr. When a program runs
+under Rex, agent status comes from the agent itself. The agent writes native OSC 7501 reports to its
 terminal, and Rex exposes them as the block's `program_status` records. Relay installs no status hooks
 for Claude Code or Codex.
 
-Claude Code reports status only from version 2.1.329; older versions report nothing under Rex. Codex
+Claude Code needs version 2.1.329 or newer, the oldest verified to report status; 2.1.319 and older
+report nothing under Rex. Codex
 reports natively, verified with version 0.165.0. Copilot's status under Rex is `unknown`: it has no
 verified native reporting, and Relay adds no emitter for it.
 

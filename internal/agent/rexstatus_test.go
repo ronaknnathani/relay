@@ -2,12 +2,14 @@ package agent
 
 import (
 	"errors"
+	"os/exec"
 	"testing"
 )
 
 func TestCheckRexStatusSupport(t *testing.T) {
 	const bin = "/fake/claude"
 	runErr := errors.New("boom")
+	exitErr := &exec.ExitError{Stderr: []byte("unknown option --version\n")}
 
 	tests := []struct {
 		name       string
@@ -40,6 +42,13 @@ func TestCheckRexStatusSupport(t *testing.T) {
 			agent:      "claude",
 			runErr:     runErr,
 			wantErr:    "check claude version for Rex status: run /fake/claude --version: boom",
+			wantCalled: true,
+		},
+		{
+			name:       "runner exits non-zero",
+			agent:      "claude",
+			runErr:     exitErr,
+			wantErr:    "check claude version for Rex status: run /fake/claude --version: <nil>: unknown option --version",
 			wantCalled: true,
 		},
 		{

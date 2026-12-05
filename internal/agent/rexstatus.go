@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"errors"
 	"fmt"
 	"os/exec"
 	"slices"
@@ -24,6 +25,9 @@ func checkRexStatusSupport(a Agent, bin string, run func(bin string) ([]byte, er
 		return nil
 	}
 	out, err := run(bin)
+	if exitErr := (*exec.ExitError)(nil); errors.As(err, &exitErr) {
+		return fmt.Errorf("check claude version for Rex status: run %s --version: %w: %s", bin, err, strings.TrimSpace(string(exitErr.Stderr)))
+	}
 	if err != nil {
 		return fmt.Errorf("check claude version for Rex status: run %s --version: %w", bin, err)
 	}
