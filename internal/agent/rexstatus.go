@@ -36,7 +36,7 @@ func checkRexStatusSupport(a Agent, bin string, run func(bin string) ([]byte, er
 		return fmt.Errorf("check claude version for Rex status: parse %q from %s --version: %w", out, bin, err)
 	}
 	if slices.Compare(installed[:], claudeRexStatusFloor[:]) < 0 {
-		return fmt.Errorf("claude %d.%d.%d at %s is older than %d.%d.%d, the first version that reports agent status to Rex (OSC 7501); run \"claude update\" and retry",
+		return fmt.Errorf("claude %d.%d.%d at %s is older than %d.%d.%d, the oldest version verified to report agent status to Rex (OSC 7501); run \"claude update\" and retry",
 			installed[0], installed[1], installed[2], bin, claudeRexStatusFloor[0], claudeRexStatusFloor[1], claudeRexStatusFloor[2])
 	}
 	return nil

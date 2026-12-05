@@ -23,7 +23,7 @@ func TestCheckRexStatusSupport(t *testing.T) {
 			name:       "below floor",
 			agent:      "claude",
 			out:        "2.1.319 (Claude Code)\n",
-			wantErr:    `claude 2.1.319 at /fake/claude is older than 2.1.329, the first version that reports agent status to Rex (OSC 7501); run "claude update" and retry`,
+			wantErr:    `claude 2.1.319 at /fake/claude is older than 2.1.329, the oldest version verified to report agent status to Rex (OSC 7501); run "claude update" and retry`,
 			wantCalled: true,
 		},
 		{name: "at floor", agent: "claude", out: "2.1.329 (Claude Code)\n", wantCalled: true},
@@ -34,7 +34,7 @@ func TestCheckRexStatusSupport(t *testing.T) {
 			name:       "older minor",
 			agent:      "claude",
 			out:        "2.0.999\n",
-			wantErr:    `claude 2.0.999 at /fake/claude is older than 2.1.329, the first version that reports agent status to Rex (OSC 7501); run "claude update" and retry`,
+			wantErr:    `claude 2.0.999 at /fake/claude is older than 2.1.329, the oldest version verified to report agent status to Rex (OSC 7501); run "claude update" and retry`,
 			wantCalled: true,
 		},
 		{
@@ -48,7 +48,7 @@ func TestCheckRexStatusSupport(t *testing.T) {
 			name:       "runner exits non-zero",
 			agent:      "claude",
 			runErr:     exitErr,
-			wantErr:    "check claude version for Rex status: run /fake/claude --version: <nil>: unknown option --version",
+			wantErr:    "check claude version for Rex status: run /fake/claude --version: " + exitErr.Error() + ": unknown option --version",
 			wantCalled: true,
 		},
 		{
