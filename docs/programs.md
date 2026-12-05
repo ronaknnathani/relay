@@ -128,6 +128,16 @@ unreachable fails closed rather than silently degrading. Standalone, non-program
 unaffected: `relay "<task>"`, `relay resume <standalone-slug>`, and the single-project workflows never
 require Herdr.
 
+### Agent status under Rex
+
+Under Rex, agent status comes from the agent itself. The agent writes native OSC 7501 reports to its
+terminal, and Rex exposes them as the block's `program_status` records. Relay installs no status hooks
+for Claude Code or Codex.
+
+Claude Code reports status only from version 2.1.329; older versions report nothing under Rex. Codex
+reports natively, verified with version 0.165.0. Copilot's status under Rex is `unknown`: it has no
+verified native reporting, and Relay adds no emitter for it.
+
 ### Visible Herdr worker owners
 
 Each dispatched work item gets one interactive owner tab in the tech lead's current workspace:
